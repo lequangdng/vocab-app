@@ -1,7 +1,7 @@
 // Service worker: cho phép VocabNote chạy offline.
-const CACHE = 'vocabnote-v1.1.0';
+const CACHE = 'vocabnote-v1.2.0';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest',
-  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './vendor/xlsx.full.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

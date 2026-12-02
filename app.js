@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -91,6 +91,13 @@ const ICONS = {
   db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  compare: '<path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/>',
+  expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+  excel: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -109,7 +116,7 @@ function toast(msg, type = '') {
    KHO DỮ LIỆU (lưu cục bộ + đồng bộ Drive)
    ========================================================= */
 const DEFAULT_SETTINGS = {
-  clientId: '', driveFile: CFG.driveFileName || 'vocab-data.json', autoSync: true,
+  clientId: '', autoSync: true,
   accent: 'en-US', voiceURI: '', rate: 0.9, autoSpeak: true,
   theme: 'auto', sessionSize: 20, newPerSession: 10, dailyGoal: 20,
   studySource: 'due', direction: 'en-vi'
@@ -126,7 +133,7 @@ const Store = {
     catch { this.settings = { ...DEFAULT_SETTINGS }; }
   },
   persist() { try { localStorage.setItem('vn.data', JSON.stringify(this.data)); } catch (e) { toast('Không lưu được dữ liệu: bộ nhớ trình duyệt đầy?', 'error'); } },
-  save(sync = true, ids = ['*']) { ids.forEach(id => LocalFile.markDirty(id)); this.persist(); updateBadges(); LocalFile.schedule(); if (sync) Sync.schedule(); },
+  save(sync = true) { this.persist(); updateBadges(); if (sync) Sync.schedule(); },
   saveSettings() { localStorage.setItem('vn.settings', JSON.stringify(this.settings)); },
   get words() { return this.data.words; },
   byId(id) { return this.data.words.find(w => w.id === id); },
@@ -135,12 +142,12 @@ const Store = {
     w.updatedAt = Date.now();
     const i = this.data.words.findIndex(x => x.id === w.id);
     if (i < 0) { this.data.words.unshift(w); this.logDay('added'); } else this.data.words[i] = w;
-    this.save(sync, [w.id]);
+    this.save(sync);
   },
   remove(id) {
     this.data.words = this.data.words.filter(w => w.id !== id);
     this.data.deleted[id] = Date.now();
-    this.save(true, [id]);
+    this.save(true);
   },
   logDay(field, n = 1) {
     const k = dayKey();
@@ -246,6 +253,7 @@ const TTS = {
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = Store.settings.accent;
     u.rate = rate || Store.settings.rate;
     speechSynthesis.speak(u);
+    return u;
   }
 };
 const speakBtn = (text, cls = '', title = 'Nghe phát âm') => text ? `<button type="button" class="icon-btn speak ${cls}" data-speak="${esc(text)}" title="${title}" aria-label="${title}">${icon('vol')}</button>` : '';
@@ -317,16 +325,10 @@ function applyReview(w, q) {
 const accuracy = w => w.stats.reviews ? Math.round(100 * w.stats.correct / w.stats.reviews) : null;
 
 /* =========================================================
-   LƯU TRỮ FILE TRÊN MÁY  (thư mục Vocab-app-folder / vocab-data.json)
-   - App điện thoại (Android/iOS): vị trí cố định trong thư mục Documents.
-   - Máy tính (Chrome/Edge): người dùng chọn thư mục hoặc chọn file có sẵn.
-   - Trình duyệt khác: tải file về / mở file thủ công.
-   Bộ nhớ trình duyệt chỉ đóng vai trò bộ đệm làm việc.
+   ĐỊNH DẠNG FILE DỮ LIỆU (một file duy nhất trên Google Drive:
+   Vocab-app-folder / vocab-data.json)
    ========================================================= */
 const FOLDER = 'Vocab-app-folder', FNAME = 'vocab-data.json';
-const isNative = () => !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform());
-const nativePlatform = () => isNative() ? Capacitor.getPlatform() : 'web';
-const nativePlugin = n => window.Capacitor && (Capacitor.Plugins?.[n] || Capacitor.registerPlugin?.(n));
 const FILE_GUIDE = 'File dữ liệu VocabNote. Có thể mở và sửa bằng trình soạn thảo văn bản (Notepad, TextEdit, VS Code…), nhớ lưu dạng UTF-8. ' +
   'Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "..."}], "tags"). ' +
   'Giữ nguyên "id" của các từ đã có. Xoá một mục trong "words" để xoá từ đó. Ứng dụng tự nhận thay đổi khi bạn lưu file.';
@@ -347,7 +349,7 @@ const wordSig = w => JSON.stringify([w.word, w.ipa, w.pos, w.meaning, w.notes, w
    mode: 'sync'    – file là bản chính; thay đổi chưa ghi trên máy được giữ lại
          'union'   – gộp, không xoá gì; từ trùng thì giữ bản sửa sau cùng
          'replace' – chỉ dùng dữ liệu trong file */
-function adoptFile(j, mode = 'sync') {
+function adoptFile(j, mode = 'union') {
   const raw = Array.isArray(j) ? j : (Array.isArray(j?.words) ? j.words : null);
   if (!raw) throw new Error('File không có danh sách "words"');
   const now = Date.now();
@@ -363,19 +365,18 @@ function adoptFile(j, mode = 'sync') {
     seen.add(fw.id);
     const lw = local.get(fw.id);
     if (!lw) {
-      if (mode === 'sync' && Store.data.deleted[fw.id] && LocalFile.isDirty(fw.id)) continue;   // vừa xoá trên máy
       if (mode === 'union' && Store.findByText(fw.word)) continue;
       delete Store.data.deleted[fw.id];
       Store.data.words.push(fw); changed++;
       continue;
     }
     if (wordSig(lw) === wordSig(fw)) continue;
-    const takeFile = mode === 'replace' || (mode === 'sync' && !LocalFile.isDirty(fw.id)) || (mode === 'union' && fw.updatedAt > lw.updatedAt);
+    const takeFile = mode === 'replace' || (mode === 'union' && fw.updatedAt > lw.updatedAt);
     if (takeFile) { Object.assign(lw, fw, { updatedAt: now }); changed++; }
   }
   if (mode !== 'union') {
     for (const w of [...Store.words]) {
-      if (seen.has(w.id) || (mode === 'sync' && LocalFile.isDirty(w.id))) continue;
+      if (seen.has(w.id)) continue;
       Store.data.words.splice(Store.data.words.indexOf(w), 1);
       Store.data.deleted[w.id] = now; changed++;
     }
@@ -394,289 +395,12 @@ function adoptFile(j, mode = 'sync') {
   return changed;
 }
 
-const IDB = {
-  db() {
-    return this._p ||= new Promise((res, rej) => {
-      const r = indexedDB.open('vocabnote', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('kv');
-      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-    });
-  },
-  async op(mode, fn) {
-    const db = await this.db();
-    return new Promise((res, rej) => { const q = fn(db.transaction('kv', mode).objectStore('kv')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-  },
-  get(k) { return this.op('readonly', s => s.get(k)); },
-  set(k, v) { return this.op('readwrite', s => s.put(v, k)); },
-  del(k) { return this.op('readwrite', s => s.delete(k)); }
-};
-
-const LocalFile = {
-  kind: 'manual',        // native | fsa | manual
-  handle: null, state: 'off', error: '', timer: null, busy: false, again: false, blocked: false,
-  dirty: new Set((() => { try { return JSON.parse(localStorage.getItem('vn.fileDirty') || '[]'); } catch { return []; } })()),
-  get lastWrite() { return +localStorage.getItem('vn.fileMtime') || 0; },
-  set lastWrite(v) { localStorage.setItem('vn.fileMtime', String(v || 0)); },
-  get savedAt() { return +localStorage.getItem('vn.fileSavedAt') || 0; },
-  get nativeName() { return localStorage.getItem('vn.nativeFile') || FNAME; },
-  markDirty(id) { this.dirty.add(id); localStorage.setItem('vn.fileDirty', JSON.stringify([...this.dirty])); },
-  clearDirty() { this.dirty.clear(); localStorage.removeItem('vn.fileDirty'); },
-  isDirty(id) { return this.dirty.has('*') || this.dirty.has(id); },
-  active() { return this.kind === 'native' || (this.kind === 'fsa' && !!this.handle); },
-  label() {
-    if (this.kind === 'native') return nativePlatform() === 'ios'
-      ? `Tệp › Trên iPhone › VocabNote › ${FOLDER} › ${this.nativeName}`
-      : `Bộ nhớ trong › Documents › ${FOLDER} › ${this.nativeName}`;
-    return localStorage.getItem('vn.filePath') || this.handle?.name || '';
-  },
-  setState(s, err = '') { this.state = s; this.error = err; renderFileUI(); },
-
-  async init() {
-    if (isNative()) {
-      this.kind = 'native';
-      try { await nativePlugin('Filesystem').requestPermissions?.(); } catch { /* Android 11+ không cần */ }
-      await this.safeLoad('sync');
-    } else if ('showOpenFilePicker' in window || 'showDirectoryPicker' in window) {
-      this.kind = 'fsa';
-      let h = null;
-      try { h = await IDB.get('fileHandle'); } catch { /* ignore */ }
-      if (h) {
-        this.handle = h;
-        const p = await h.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
-        if (p === 'granted') await this.safeLoad('sync'); else this.setState('permission');
-      } else this.setState('off');
-    } else { this.kind = 'manual'; this.setState('off'); }
-  },
-
-  /* ---- đọc / ghi thấp tầng ---- */
-  async readRaw() {
-    if (this.kind === 'native') {
-      const FS = nativePlugin('Filesystem');
-      const path = FOLDER + '/' + this.nativeName;
-      let st;
-      try { st = await FS.stat({ path, directory: 'DOCUMENTS' }); }
-      catch { return null; }                                   // chưa có file
-      const r = await FS.readFile({ path, directory: 'DOCUMENTS', encoding: 'utf8' });
-      return { text: typeof r.data === 'string' ? r.data : await r.data.text(), mtime: Number(st.mtime) || 0 };
-    }
-    const f = await this.handle.getFile();
-    return { text: await f.text(), mtime: f.lastModified };
-  },
-  async statMtime() {
-    if (this.kind === 'native') {
-      try { const st = await nativePlugin('Filesystem').stat({ path: FOLDER + '/' + this.nativeName, directory: 'DOCUMENTS' }); return Number(st.mtime) || 0; }
-      catch { return 0; }
-    }
-    return (await this.handle.getFile()).lastModified;
-  },
-  async writeRaw(text) {
-    if (this.kind === 'native') {
-      const FS = nativePlugin('Filesystem');
-      const write = () => FS.writeFile({ path: FOLDER + '/' + this.nativeName, data: text, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
-      try { await write(); }
-      catch (e) {
-        // Android: file cũ do bản cài trước tạo ra thì bản cài mới không ghi đè được → dùng tên mới
-        if (this.nativeName !== FNAME) throw e;
-        localStorage.setItem('vn.nativeFile', `vocab-data-${dayKey().replace(/-/g, '')}.json`);
-        await write();
-        toast(`Không ghi đè được file cũ, đã lưu sang ${this.nativeName}`);
-      }
-      return this.statMtime();
-    }
-    const w = await this.handle.createWritable();
-    await w.write(text); await w.close();
-    return (await this.handle.getFile()).lastModified;
-  },
-
-  /* ---- nạp / lưu ---- */
-  async safeLoad(mode) {
-    try { return await this.load(mode); }
-    catch (e) { console.error(e); this.fail(e); return 0; }
-  },
-  fail(e) {
-    if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') this.setState('permission');
-    else if (e?.name === 'NotFoundError' && this.kind === 'fsa') this.setState('error', 'Không tìm thấy file dữ liệu (đã bị xoá, đổi tên hoặc di chuyển?). Hãy chọn lại thư mục/file.');
-    else this.setState('error', e?.message || String(e));
-  },
-  async load(mode = 'sync') {
-    const raw = await this.readRaw();
-    if (!raw || !raw.text.trim()) { this.markDirty('*'); await this.save(true); return 0; }
-    let j;
-    try { j = JSON.parse(raw.text.replace(/^﻿/, '')); }
-    catch (e) {
-      this.blocked = true;
-      this.setState('error', 'File dữ liệu đang bị lỗi định dạng nên ứng dụng tạm ngừng ghi để không làm mất nội dung bạn sửa. Hãy sửa lỗi trong file rồi bấm “Tải lại từ file”. (' + e.message + ')');
-      return 0;
-    }
-    this.blocked = false;
-    const n = adoptFile(j, mode);
-    this.lastWrite = raw.mtime;
-    if (n || this.dirty.size || mode !== 'sync' || j.format !== 1) await this.save(true);
-    else this.setState('ok');
-    return n;
-  },
-  schedule(delay = 700) {
-    if (!this.active() || this.blocked || this.state === 'permission') return;
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.save(), delay);
-  },
-  async save(force = false) {
-    if (!this.active() || this.blocked) return;
-    if (this.busy) { this.again = true; return; }
-    clearTimeout(this.timer); this.timer = null;
-    this.busy = true;
-    try {
-      if (!force) {
-        const m = await this.statMtime();
-        if (m && m > this.lastWrite) {          // file vừa được sửa bên ngoài → nạp trước, rồi mới ghi
-          this.busy = false;
-          const n = await this.load('sync');
-          if (n) toast('Đã cập nhật theo thay đổi trong file dữ liệu');
-          return;
-        }
-      }
-      this.setState('saving');
-      this.lastWrite = await this.writeRaw(fileText());
-      localStorage.setItem('vn.fileSavedAt', String(Date.now()));
-      this.clearDirty();
-      this.setState('ok');
-    } catch (e) { console.error(e); this.fail(e); }
-    finally { this.busy = false; if (this.again) { this.again = false; this.schedule(300); } }
-  },
-  async check() {
-    if (!this.active() || this.busy || !['ok', 'error'].includes(this.state)) return;
-    try {
-      const m = await this.statMtime();
-      if (!m) { if (!this.blocked) { this.markDirty('*'); await this.save(true); } return; }   // file bị xoá → tạo lại
-      if (m > this.lastWrite || (this.blocked && m !== this.lastWrite)) {
-        const n = await this.load('sync');
-        if (n) toast('Đã cập nhật theo thay đổi trong file dữ liệu', 'success');
-      }
-    } catch (e) { this.fail(e); }
-  },
-
-  /* ---- thao tác của người dùng (máy tính) ---- */
-  async pickFolder() {
-    let dir;
-    try { dir = await window.showDirectoryPicker({ id: 'vocabnote', mode: 'readwrite', startIn: 'documents' }); }
-    catch (e) { if (e.name !== 'AbortError') toast(e.message, 'error'); return; }
-    const parent = dir.name;
-    if (dir.name !== FOLDER) dir = await dir.getDirectoryHandle(FOLDER, { create: true });
-    const fh = await dir.getFileHandle(FNAME, { create: true });
-    await this.useHandle(fh, (parent === FOLDER ? '' : parent + ' › ') + FOLDER + ' › ' + FNAME);
-  },
-  async pickFile() {
-    let fh;
-    try {
-      [fh] = await window.showOpenFilePicker({ id: 'vocabnote', types: [{ description: 'Dữ liệu VocabNote (.json)', accept: { 'application/json': ['.json'] } }] });
-      if (await fh.requestPermission({ mode: 'readwrite' }) !== 'granted') { toast('Cần cho phép chỉnh sửa file để lưu dữ liệu', 'error'); return; }
-    } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'error'); return; }
-    await this.useHandle(fh, fh.name);
-  },
-  async useHandle(fh, label) {
-    this.handle = fh; this.kind = 'fsa';
-    await IDB.set('fileHandle', fh).catch(() => {});
-    localStorage.setItem('vn.filePath', label);
-    try {
-      const raw = await this.readRaw();
-      let mode = 'replace';
-      if (raw && raw.text.trim()) {
-        if (Store.words.length) mode = await askMergeMode(raw.text);
-        if (!mode) { this.forget(); return; }
-        this.lastWrite = 0;
-        const n = await this.load(mode);
-        toast(`Đã kết nối file dữ liệu (${n} thay đổi)`, 'success');
-      } else {
-        this.markDirty('*'); await this.save(true);
-        toast('Đã tạo file dữ liệu mới', 'success');
-      }
-    } catch (e) { console.error(e); this.fail(e); }
-    if (current === 'settings') renderSettings();
-  },
-  async regrant() {
-    if (!this.handle) return;
-    try {
-      if (await this.handle.requestPermission({ mode: 'readwrite' }) === 'granted') { await this.safeLoad('sync'); toast('Đã mở lại file dữ liệu', 'success'); }
-    } catch (e) { this.fail(e); }
-  },
-  forget() {
-    this.handle = null; IDB.del('fileHandle').catch(() => {});
-    localStorage.removeItem('vn.filePath'); localStorage.removeItem('vn.fileMtime');
-    this.setState('off');
-  }
-};
-
 async function askMergeMode(text) {
   let n = '?';
   try { const j = JSON.parse(text); n = (Array.isArray(j) ? j : j.words || []).length; } catch { /* load() sẽ báo lỗi */ }
-  const merge = confirm(`File này có ${n} từ, ứng dụng trên máy đang có ${Store.words.length} từ.\n\n• OK: GỘP cả hai (khuyên dùng)\n• Huỷ: chọn cách khác`);
+  const merge = confirm(`File này có ${n} từ, sổ từ vựng hiện có ${Store.words.length} từ.\n\n• OK: GỘP cả hai (khuyên dùng)\n• Huỷ: chọn cách khác`);
   if (merge) return 'union';
-  return confirm('Chỉ dùng dữ liệu trong file và BỎ dữ liệu hiện tại trên máy?') ? 'replace' : null;
-}
-
-function renderFileUI() {
-  const pill = $('#filePill');
-  if (pill) {
-    const F = LocalFile;
-    const map = {
-      ok: ['ok', 'Đã lưu file', 'Đã lưu vào ' + F.label() + ' · ' + fmtAgo(F.savedAt)],
-      saving: ['syncing', 'Đang lưu…', 'Đang ghi file dữ liệu'],
-      permission: ['auth', 'Mở file dữ liệu', 'Trình duyệt cần bạn cho phép lại quyền ghi vào file dữ liệu – bấm để cho phép'],
-      error: ['error', 'Lỗi file', F.error],
-      off: ['off', 'Chưa có file', 'Chưa chọn nơi lưu file dữ liệu trên máy – bấm để chọn']
-    };
-    const [cls, txt, title] = map[F.state] || map.off;
-    pill.classList.toggle('hidden', F.kind === 'manual');
-    pill.className = 'sync-pill ' + cls + (F.kind === 'manual' ? ' hidden' : '');
-    pill.title = title;
-    pill.innerHTML = `${icon('file', 'sm')}${cls === 'off' ? '' : '<span class="dot"></span>'}<span class="txt">${txt}</span>`;
-  }
-  const side = $('#sideFile');
-  if (side) side.innerHTML = LocalFile.active()
-    ? `<b>${icon('file', 'sm')} File trên máy</b>${esc(LocalFile.label())}`
-    : LocalFile.kind === 'fsa' ? `<b>${icon('file', 'sm')} Chưa chọn file</b>Vào Cài đặt để chọn thư mục lưu ${FOLDER}.` : '';
-  side?.classList.toggle('hidden', !side.innerHTML);
-  if (current === 'settings') { const b = $('#fileStatus'); if (b) b.innerHTML = fileStatusHTML(); }
-}
-
-function fileStatusHTML() {
-  const F = LocalFile;
-  const err = F.state === 'error' ? `<p class="small" style="color:var(--danger);margin:8px 0 0">⚠ ${esc(F.error)}</p>` : '';
-  const loc = `<div class="file-path">${icon('file', 'sm')}<span>${esc(F.label())}</span></div>`;
-  if (F.kind === 'native') {
-    return `${loc}
-      <p class="small muted" style="margin:8px 0 12px">Vị trí cố định. Mở bằng ứng dụng ${nativePlatform() === 'ios' ? '<b>Tệp (Files)</b>' : '<b>Files / Quản lý tệp</b>'} để xem, sao chép, gửi đi hoặc chỉnh sửa. Lần lưu gần nhất: ${fmtAgo(F.savedAt)}.</p>
-      <div class="row">
-        <button class="btn sm primary" data-act="file-save">${icon('check', 'sm')}Lưu ngay</button>
-        <button class="btn sm" data-act="file-reload">${icon('refresh', 'sm')}Tải lại từ file</button>
-        <button class="btn sm" data-act="import">${icon('upload', 'sm')}Nhập từ file khác</button>
-      </div>${err}`;
-  }
-  if (F.kind === 'fsa') {
-    if (!F.handle) return `<p class="small muted" style="margin:0 0 12px">Chọn một thư mục trên máy (vd: Tài liệu / Documents). Ứng dụng sẽ tạo thư mục <b>${FOLDER}</b> và file <b>${FNAME}</b> bên trong, rồi tự lưu mỗi khi có thay đổi. Hoặc chọn một file dữ liệu bạn đã có.</p>
-      <div class="row">
-        ${'showDirectoryPicker' in window ? `<button class="btn primary" data-act="file-folder">${icon('folder', 'sm')}Chọn thư mục lưu…</button>` : ''}
-        <button class="btn" data-act="file-open">${icon('file', 'sm')}Mở file dữ liệu có sẵn…</button>
-      </div>`;
-    if (F.state === 'permission') return `${loc}<p class="small" style="color:var(--warn);margin:8px 0 12px">Vì lý do bảo mật, mỗi lần mở lại trang trình duyệt cần bạn xác nhận lại quyền ghi vào file này.</p>
-      <div class="row"><button class="btn primary" data-act="file-grant">${icon('check', 'sm')}Cho phép truy cập file</button><button class="btn ghost" data-act="file-forget">Chọn nơi khác</button></div>`;
-    return `${loc}
-      <p class="small muted" style="margin:8px 0 12px">Tự động lưu khi có thay đổi. Nếu bạn sửa file bằng phần mềm khác, ứng dụng sẽ tự cập nhật khi bạn quay lại cửa sổ này. Lần lưu gần nhất: ${fmtAgo(F.savedAt)}.</p>
-      <div class="row">
-        <button class="btn sm primary" data-act="file-save">${icon('check', 'sm')}Lưu ngay</button>
-        <button class="btn sm" data-act="file-reload">${icon('refresh', 'sm')}Tải lại từ file</button>
-        ${'showDirectoryPicker' in window ? `<button class="btn sm" data-act="file-folder">${icon('folder', 'sm')}Đổi thư mục…</button>` : ''}
-        <button class="btn sm" data-act="file-open">${icon('file', 'sm')}Mở file khác…</button>
-        <button class="btn sm ghost" data-act="file-forget">Ngừng dùng file</button>
-      </div>${err}`;
-  }
-  const last = +localStorage.getItem('vn.lastExport') || 0;
-  return `<p class="small muted" style="margin:0 0 12px">Trình duyệt này không cho phép trang web tự ghi vào một file trên máy. Bạn vẫn có thể <b>lưu file ${FNAME} về máy</b> (thư mục Tải về / Downloads) và <b>mở lại</b> khi cần. Để tự động lưu vào thư mục ${FOLDER}: trên máy tính hãy dùng Chrome hoặc Edge; trên điện thoại hãy cài <b>app VocabNote</b>.</p>
-    <div class="row">
-      <button class="btn primary" data-act="export-json">${icon('download', 'sm')}Lưu file về máy</button>
-      <button class="btn" data-act="import">${icon('upload', 'sm')}Mở file dữ liệu…</button>
-    </div>
-    <p class="small ${last && Date.now() - last < 7 * DAY ? 'muted' : ''}" style="margin:10px 0 0;${!last || Date.now() - last >= 7 * DAY ? 'color:var(--warn)' : ''}">Lần lưu file gần nhất: ${fmtAgo(last)}</p>`;
+  return confirm('Chỉ dùng dữ liệu trong file và BỎ toàn bộ dữ liệu hiện tại (cả trên Google Drive)?') ? 'replace' : null;
 }
 
 /* =========================================================
@@ -700,7 +424,6 @@ const Drive = {
   gisReady() { return !!(window.google && google.accounts && google.accounts.oauth2); },
   async getToken(interactive) {
     if (this.hasToken()) return this.token;
-    if (isNative()) return this.nativeToken(interactive);
     if (!interactive) { const e = new Error('Cần đăng nhập lại'); e.code = 'auth'; throw e; }
     const cid = Sync.clientId();
     if (!cid) throw new Error('Chưa có Google Client ID. Vào Cài đặt → Google Drive để nhập.');
@@ -722,30 +445,6 @@ const Drive = {
       client.requestAccessToken({ prompt: Sync.connected() ? '' : 'consent', login_hint: this.email || undefined });
     });
   },
-  // App điện thoại: Google không cho đăng nhập trong WebView → dùng đăng nhập Google gốc của hệ điều hành
-  async nativeToken(interactive) {
-    const GA = nativePlugin('GoogleAuth');
-    if (!GA) throw new Error('Bản app này chưa có module đăng nhập Google.');
-    if (!this._gaInit) {
-      try { await GA.initialize({ clientId: Sync.clientId(), scopes: ['profile', 'email', 'https://www.googleapis.com/auth/drive.file'], grantOfflineAccess: false }); } catch { /* Android đọc cấu hình từ capacitor.config */ }
-      this._gaInit = true;
-    }
-    let auth = null;
-    if (Sync.connected()) { try { auth = await GA.refresh(); } catch { auth = null; } }
-    if (!auth?.accessToken) {
-      if (!interactive) { const e = new Error('Cần đăng nhập lại'); e.code = 'auth'; throw e; }
-      let u;
-      try { u = await GA.signIn(); }
-      catch (e) { throw new Error(/12501|cancel/i.test(e?.message || '') ? 'Bạn đã huỷ đăng nhập Google.' : 'Đăng nhập Google thất bại: ' + (e?.message || e)); }
-      auth = u.authentication || {};
-      if (u.email) localStorage.setItem('vn.email', u.email);
-      if (u.name || u.displayName) localStorage.setItem('vn.name', u.name || u.displayName);
-    }
-    if (!auth.accessToken) throw new Error('Không lấy được quyền truy cập Google Drive');
-    this.token = auth.accessToken; this.exp = Date.now() + 50 * 60e3;
-    localStorage.setItem('vn.tok', JSON.stringify({ token: this.token, exp: this.exp }));
-    return this.token;
-  },
   async api(url, opts = {}) {
     const tok = await this.getToken(false);
     const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + tok } });
@@ -761,7 +460,7 @@ const Drive = {
       if (j.name) localStorage.setItem('vn.name', j.name);
     } catch { /* không bắt buộc */ }
   },
-  fileName() { return (Store.settings.driveFile || FNAME).trim(); },
+  fileName() { return FNAME; },
   fileKey() { return 'vn.fileId:' + (this.email || '') + ':' + this.fileName(); },
   folderKey() { return 'vn.folderId:' + (this.email || ''); },
   clearIds() { localStorage.removeItem(this.fileKey()); localStorage.removeItem(this.folderKey()); },
@@ -769,7 +468,7 @@ const Drive = {
     const cached = localStorage.getItem(this.folderKey());
     if (cached) return cached;
     const q = encodeURIComponent(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-    const j = await (await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id)&pageSize=5`)).json();
+    const j = await (await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id)&orderBy=createdTime&pageSize=5`)).json();
     let id = j.files?.[0]?.id;
     if (!id) {
       const r = await this.api('https://www.googleapis.com/drive/v3/files?fields=id', {
@@ -781,17 +480,23 @@ const Drive = {
     localStorage.setItem(this.folderKey(), id);
     return id;
   },
+  // Trả về file chính (file tạo sớm nhất) và các file trùng tên (nếu có) để gộp lại thành 1 file.
+  async findFiles() {
+    const name = this.fileName();
+    const folder = await this.folderId();
+    const q = encodeURIComponent(`name='${name}' and '${folder}' in parents and trashed=false`);
+    const r = await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,createdTime)&orderBy=createdTime&pageSize=20`);
+    const ids = ((await r.json()).files || []).map(f => f.id);
+    if (ids[0]) localStorage.setItem(this.fileKey(), ids[0]);
+    return ids;
+  },
   async findFile() {
     const cached = localStorage.getItem(this.fileKey());
     if (cached) return cached;
-    const name = this.fileName().replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const folder = await this.folderId();
-    const q = encodeURIComponent(`name='${name}' and '${folder}' in parents and trashed=false`);
-    const r = await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=10`);
-    const j = await r.json();
-    const id = j.files?.[0]?.id || null;
-    if (id) localStorage.setItem(this.fileKey(), id);
-    return id;
+    return (await this.findFiles())[0] || null;
+  },
+  async trash(id) {
+    await this.api(`https://www.googleapis.com/drive/v3/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
   },
   async download(id) {
     const r = await this.api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
@@ -817,7 +522,6 @@ const Drive = {
   disconnect() {
     if (this.token && this.gisReady()) { try { google.accounts.oauth2.revoke(this.token, () => {}); } catch { /* ignore */ } }
     this.token = null; this.exp = 0;
-    if (isNative()) { try { nativePlugin('GoogleAuth')?.signOut(); } catch { /* ignore */ } }
     for (const k of Object.keys(localStorage)) if (k.startsWith('vn.fileId:') || k.startsWith('vn.folderId:')) localStorage.removeItem(k);
     ['vn.tok', 'vn.email', 'vn.name', 'vn.drive', 'vn.lastSync'].forEach(k => localStorage.removeItem(k));
   }
@@ -826,7 +530,7 @@ const Drive = {
 const Sync = {
   timer: null, busy: false, again: false, state: 'off', error: '',
   get lastSync() { return +localStorage.getItem('vn.lastSync') || 0; },
-  clientId() { return (Store.settings.clientId || CFG.googleClientId || '').trim(); },
+  clientId() { return (Store.settings.clientId || '').trim(); },
   connected() { return localStorage.getItem('vn.drive') === '1'; },
   setState(s, err = '') { this.state = s; this.error = err; renderSyncUI(); },
   schedule(delay = 2500) {
@@ -843,6 +547,9 @@ const Sync = {
     try {
       await Drive.getToken(interactive);
       if (!Drive.email) await Drive.fetchProfile();
+      // Lần đầu trong phiên: kiểm tra có file trùng không (vd: 2 thiết bị cùng tạo file lúc ban đầu)
+      let extras = [];
+      if (!this.checkedDup) { const all = await Drive.findFiles(); extras = all.slice(1); this.checkedDup = true; }
       let id = await Drive.findFile();
       let remote = null;
       if (id) {
@@ -853,37 +560,38 @@ const Sync = {
           if (id) remote = await Drive.download(id);
         }
       }
+      for (const x of extras) {
+        try { const d = await Drive.download(x); if (Array.isArray(d.words)) remote = mergeData(remote && Array.isArray(remote.words) ? remote : emptyData(), d); }
+        catch (e) { console.warn('dup', e); }
+      }
+      if (extras.length) remote = { ...remote, _forceUpload: true };
       const hasRemote = remote && Array.isArray(remote.words) && remote.words.length;
       if (interactive && !this.connected() && hasRemote && Store.words.length) {
         // lần đầu kết nối trên máy này mà máy đã có dữ liệu (vd: máy dùng chung) → hỏi trước khi gộp
         const merge = confirm(`Google Drive của bạn đã có ${remote.words.length} từ, máy này đang có ${Store.words.length} từ.\n\n• OK: GỘP hai nguồn\n• Huỷ: chỉ dùng dữ liệu trên Google Drive (bỏ dữ liệu đang có trên máy này)`);
-        if (!merge) { Store.data = emptyData(); LocalFile.markDirty('*'); }
+        if (!merge) Store.data = emptyData();
       }
       const base = { words: Store.words, deleted: Store.data.deleted, log: Store.data.log };
       const merged = remote && Array.isArray(remote.words) ? mergeData(base, remote) : mergeData(base, emptyData());
       const remoteSig = remote && Array.isArray(remote.words) ? signature({ words: remote.words, deleted: remote.deleted || {}, log: remote.log || {} }) : '';
       const mergedSig = signature(merged);
-      if (mergedSig !== remoteSig) {
+      if (mergedSig !== remoteSig || remote?._forceUpload) {
         const payload = { app: 'VocabNote', format: 1, guide: FILE_GUIDE, savedAt: new Date().toISOString(), appVersion: APP_VERSION,
           words: merged.words.map(orderedWord), deleted: merged.deleted, log: merged.log };
         if (id) await Drive.update(id, payload); else id = await Drive.create(payload);
       }
+      for (const x of extras) await Drive.trash(x).catch(() => {});
       // Gộp lại với dữ liệu cục bộ hiện tại (phòng khi người dùng sửa trong lúc đồng bộ)
       const before = signature(Store.data);
-      const beforeMap = new Map(Store.words.map(w => [w.id, w.updatedAt]));
       Store.data = mergeData(Store.data, merged);
       const after = signature(Store.data);
       Store.persist();
-      if (before !== after) {
-        for (const w of Store.words) if (beforeMap.get(w.id) !== w.updatedAt) LocalFile.markDirty(w.id);
-        for (const id of beforeMap.keys()) if (!Store.byId(id)) LocalFile.markDirty(id);
-        LocalFile.schedule(200);
-      }
       localStorage.setItem('vn.drive', '1');
       localStorage.setItem('vn.lastSync', String(Date.now()));
       this.setState('ok');
       if (before !== after) onDataChangedExternally();
       if (after !== mergedSig) this.again = true;
+      hideGate();
       if (interactive) toast('Đã đồng bộ với Google Drive', 'success');
     } catch (e) {
       if (e.code === 'auth') this.setState('auth');
@@ -951,6 +659,7 @@ function route() {
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === current));
   $('#viewTitle').textContent = VIEWS[current].title;
   document.body.classList.toggle('no-fab', current === 'write' || current === 'study');
+  if (current !== 'write') { Write.full = false; document.body.classList.remove('write-full'); }
   if (TTS.supported) speechSynthesis.cancel();
   VIEWS[current].render();
   window.scrollTo(0, 0);
@@ -1306,11 +1015,12 @@ function openDetail(id) {
         </div>
         ${speakBtn(w.word, 'lg')}${slowBtn(w.word)}
       </div>
+      ${recControls('w:' + w.id, w.word)}
       <div class="det-sec"><h5>Nghĩa</h5><div class="det-meaning">${esc(w.meaning)}</div></div>
       ${w.notes ? `<div class="det-sec"><h5>Ghi chú cách dùng</h5><div class="det-notes">${esc(w.notes)}</div></div>` : ''}
       ${w.synonyms ? `<div class="det-sec"><h5>Đồng nghĩa</h5>${splitList(w.synonyms).map(s => `<span class="syn" data-speak="${esc(s)}">${icon('vol', 'sm')}${esc(s)}</span>`).join('')}</div>` : ''}
       ${w.antonyms ? `<div class="det-sec"><h5>Trái nghĩa</h5>${splitList(w.antonyms).map(s => `<span class="syn" data-speak="${esc(s)}">${icon('vol', 'sm')}${esc(s)}</span>`).join('')}</div>` : ''}
-      ${w.examples.length ? `<div class="det-sec"><h5>Ví dụ</h5>${w.examples.map(exampleItem).join('')}</div>` : ''}
+      ${w.examples.length ? `<div class="det-sec"><h5>Ví dụ</h5>${w.examples.map((e, i) => exampleItem(e, `e:${w.id}:${i}`)).join('')}</div>` : ''}
       ${w.tags ? `<div class="det-sec"><h5>Chủ đề</h5>${splitList(w.tags).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
       <div class="det-sec"><h5>Tiến độ học</h5>
         <div class="stat-grid">
@@ -1347,7 +1057,71 @@ function openDetail(id) {
   if (!dlg.open) dlg.showModal();
   if (Store.settings.autoSpeak) TTS.speak(w.word);
 }
-const exampleItem = e => `<div class="ex-item">${speakBtn(e.en, '', 'Nghe câu ví dụ')}<div><div class="en">${esc(e.en)}</div>${e.vi ? `<div class="vi">${esc(e.vi)}</div>` : ''}</div></div>`;
+const exampleItem = (e, key) => `<div class="ex-item">${speakBtn(e.en, '', 'Nghe câu ví dụ')}<div style="flex:1;min-width:0"><div class="en">${esc(e.en)}</div>${e.vi ? `<div class="vi">${esc(e.vi)}</div>` : ''}${key ? recControls(key, e.en) : ''}</div></div>`;
+
+/* =========================================================
+   THU ÂM TẠM THỜI (để tự so sánh với giọng chuẩn)
+   Bản thu chỉ giữ trong bộ nhớ, mất khi tải lại trang.
+   ========================================================= */
+const Rec = {
+  map: new Map(), cur: null, audio: null,
+  supported: !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder),
+  async toggle(key) {
+    if (this.cur) { const same = this.cur.key === key; this.stop(); if (same) return; }
+    await this.start(key);
+  },
+  async start(key) {
+    if (!this.supported) { toast('Trình duyệt này không hỗ trợ thu âm', 'error'); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { toast('Chưa được phép dùng micro. Hãy cho phép micro trong trình duyệt rồi thử lại.', 'error'); return; }
+    if (TTS.supported) speechSynthesis.cancel();
+    this.audio?.pause();
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported?.(m));
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
+      const old = this.map.get(key); if (old) URL.revokeObjectURL(old);
+      if (blob.size) this.map.set(key, URL.createObjectURL(blob));
+      this.refresh(key);
+      if (blob.size) this.play(key);
+    };
+    this.cur = { key, rec, timer: setTimeout(() => this.stop(), 15000) };
+    rec.start();
+    this.refresh(key);
+  },
+  stop() {
+    const c = this.cur; if (!c) return;
+    clearTimeout(c.timer); this.cur = null;
+    try { c.rec.stop(); } catch { /* ignore */ }
+    this.refresh(c.key);
+  },
+  play(key) {
+    const u = this.map.get(key); if (!u) return;
+    if (TTS.supported) speechSynthesis.cancel();
+    this.audio?.pause();
+    this.audio = new Audio(u);
+    this.audio.play().catch(e => toast('Không phát được bản thu: ' + e.message, 'error'));
+  },
+  compare(key, text) {
+    const u = TTS.speak(text);
+    if (u) u.onend = () => setTimeout(() => this.play(key), 350); else this.play(key);
+  },
+  refresh(key) {
+    $$('[data-rec-wrap]').forEach(el => { if (el.dataset.recWrap === key) el.outerHTML = recControls(key, el.dataset.text); });
+  }
+};
+function recControls(key, text) {
+  const has = Rec.map.has(key), on = Rec.cur?.key === key;
+  return `<span class="rec" data-rec-wrap="${esc(key)}" data-text="${esc(text)}">
+    <button type="button" class="rec-btn ${on ? 'recording' : ''}" data-rec="${esc(key)}" title="${on ? 'Bấm để dừng thu' : 'Thu âm giọng bạn (tối đa 15 giây)'}">${icon(on ? 'stop' : 'mic', 'sm')}${on ? 'Dừng' : 'Thu âm'}</button>
+    ${has && !on ? `<button type="button" class="rec-btn" data-rec-play="${esc(key)}" title="Nghe lại giọng bạn">${icon('play', 'sm')}Giọng tôi</button>
+    <button type="button" class="rec-btn" data-rec-cmp="${esc(key)}" title="Phát giọng chuẩn rồi đến giọng bạn">${icon('compare', 'sm')}So sánh</button>` : ''}
+  </span>`;
+}
 
 /* =========================================================
    MÀN HÌNH: HỌC & ÔN TẬP
@@ -1475,8 +1249,8 @@ function flashHTML(w) {
   const back = dir === 'en-vi'
     ? `<div class="fm" style="margin-top:0">${esc(w.meaning)}</div>`
     : wordFace(w, false);
-  const extra = `${w.notes ? `<div class="det-notes" style="text-align:left;margin-top:12px">${esc(w.notes)}</div>` : ''}
-    ${w.examples.slice(0, 2).map(exampleItem).join('')}
+  const extra = `<div style="margin-top:10px">${recControls('w:' + w.id, w.word)}</div>${w.notes ? `<div class="det-notes" style="text-align:left;margin-top:12px">${esc(w.notes)}</div>` : ''}
+    ${w.examples.slice(0, 2).map((e, i) => exampleItem(e, `e:${w.id}:${i}`)).join('')}
     ${w.synonyms ? `<div class="small muted" style="margin-top:8px">≈ ${esc(w.synonyms)}</div>` : ''}`;
   const prev = q => fmtInterval(nextSrs(w.srs, q).interval);
   return `<div class="card flash" id="flashCard">
@@ -1637,7 +1411,8 @@ function renderWrite() {
   Write.idx = ((Write.idx % list.length) + list.length) % list.length;
   const w = list[Write.idx];
   const sources = [['all', 'Tất cả từ'], ['unlearned', 'Chưa thuộc'], ['due', 'Đến hạn ôn'], ['starred', '★ Đánh dấu'], ['random', 'Ngẫu nhiên']];
-  view.innerHTML = `<div class="write">
+  const isPhone = matchMedia('(max-width: 860px)').matches;
+  view.innerHTML = `<div class="write ${Write.full ? 'full' : ''}">
     <div class="card write-head">
       <button class="icon-btn" data-w="prev" aria-label="Từ trước">${icon('left')}</button>
       <div class="ww">
@@ -1649,24 +1424,29 @@ function renderWrite() {
       <button class="icon-btn" data-w="next" aria-label="Từ tiếp">${icon('right')}</button>
     </div>
     <div class="write-bar">
-      ${Write.ids ? `<span class="chip active">Phiên học (${list.length} từ)</span><button class="btn sm ghost" data-w="exit-session">Bỏ chọn</button>` :
+      ${Write.ids ? `<span class="chip active">Phiên học (${list.length})</span><button class="btn sm ghost" data-w="exit-session">Bỏ chọn</button>` :
         `<select class="input write-select" id="wSource">${sources.map(([v, l]) => `<option value="${v}" ${Write.source === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
-      <button class="btn sm toggle-btn ${Write.guide ? 'active' : ''}" data-w="guide" title="Hiện chữ mẫu mờ để tô theo">${icon('eye', 'sm')}Chữ mẫu</button>
-      ${!Write.guide ? `<button class="btn sm toggle-btn ${Write.reveal ? 'active' : ''}" data-w="reveal">${Write.reveal ? 'Ẩn đáp án' : 'Xem đáp án'}</button>` : ''}
+      <button class="btn sm toggle-btn ${Write.guide ? 'active' : ''}" data-w="guide" title="Hiện chữ mẫu mờ để tô theo">${icon('eye', 'sm')}Mẫu</button>
+      ${!Write.guide ? `<button class="btn sm toggle-btn ${Write.reveal ? 'active' : ''}" data-w="reveal">${Write.reveal ? 'Ẩn' : 'Đáp án'}</button>` : ''}
       <button class="btn sm toggle-btn ${Write.showMeaning ? 'active' : ''}" data-w="meaning">Nghĩa</button>
+      <select class="input write-select lines-select" id="wLines" title="Số dòng trên bảng (ít dòng = chữ to hơn)">
+        ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${writeLines() === n ? 'selected' : ''}>${n} dòng</option>`).join('')}</select>
+      <button class="btn sm toggle-btn ${Write.full ? 'active' : ''}" data-w="full" title="${Write.full ? 'Thu nhỏ' : 'Phóng to bảng viết toàn màn hình'}">${icon(Write.full ? 'shrink' : 'expand', 'sm')}${isPhone ? '' : (Write.full ? 'Thu nhỏ' : 'Toàn màn hình')}</button>
     </div>
     <div class="pad-box" id="padBox"><canvas id="padBg"></canvas><canvas id="padInk"></canvas></div>
     <div class="pad-tools">
       ${INK_COLORS.map(c => `<button class="swatch ${!Write.eraser && (Write.color || 'ink') === c ? 'active' : ''}" data-color="${c}" style="background:${c === 'ink' ? 'var(--ink)' : c}" aria-label="Màu bút"></button>`).join('')}
-      <span class="sep" style="width:1px;height:24px;background:var(--border);margin:0 2px"></span>
-      ${[3, 5, 9].map(s => `<button class="size-dot ${Write.size === s ? 'active' : ''}" data-size="${s}" aria-label="Cỡ bút ${s}"><i style="width:${s + 2}px;height:${s + 2}px"></i></button>`).join('')}
+      <span class="sep"></span>
+      ${[3, 6, 10].map(s => `<button class="size-dot ${Write.size === s ? 'active' : ''}" data-size="${s}" aria-label="Cỡ bút ${s}"><i style="width:${s + 2}px;height:${s + 2}px"></i></button>`).join('')}
       <button class="icon-btn toggle-btn ${Write.eraser ? 'active' : ''}" data-w="eraser" title="Tẩy">${icon('eraser')}</button>
       <button class="icon-btn" data-w="undo" title="Hoàn tác">${icon('undo')}</button>
       <button class="icon-btn" data-w="clear" title="Xoá bảng">${icon('trash')}</button>
       <span class="spacer"></span>
-      <button class="btn primary" data-w="done">${icon('check', 'sm')}Xong · từ tiếp</button>
+      <button class="btn primary" data-w="done">${icon('check', 'sm')}${isPhone ? 'Tiếp' : 'Xong · từ tiếp'}</button>
     </div>
   </div>`;
+  document.body.classList.toggle('write-full', !!Write.full);
+  $('#wLines').addEventListener('change', e => { Write.lines = +e.target.value; Store.settings.writeLines = Write.lines; Store.saveSettings(); drawBg(); redrawInk(); });
   $('#wSource')?.addEventListener('change', e => { Write.source = e.target.value; Write.idx = 0; Write._rand = null; Write.strokes = []; renderWrite(); });
   setupPad(w);
 }
@@ -1707,10 +1487,12 @@ function setupPad(w) {
 }
 
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function writeLines() {
+  return Write.lines || Store.settings.writeLines || (matchMedia('(max-width: 860px)').matches ? 2 : 3);
+}
 function rowMetrics() {
-  const h = Write.ch;
-  const rowH = Math.max(96, Math.min(160, h / 3.2));
-  return { rowH, rows: Math.max(1, Math.floor((h - 8) / rowH)) };
+  const rows = writeLines();
+  return { rowH: (Write.ch - 8) / rows, rows };
 }
 function drawBg() {
   const c = $('#padBg'); if (!c) return;
@@ -1726,14 +1508,14 @@ function drawBg() {
     const asc = y + rowH * .18, xh = y + rowH * .42, base = y + rowH * .68, desc = y + rowH * .90;
     const line = (yy, color, dash = [], width = 1) => { ctx.beginPath(); ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.moveTo(14, yy); ctx.lineTo(W - 14, yy); ctx.stroke(); };
     line(asc, rule); line(xh, mid, [6, 6]); line(base, strong, [], 1.4); line(desc, rule);
-    if (Write.guide && w && r < 2) {
+    if (Write.guide && w && (r < 2 || rows <= 2)) {
       let fs = (base - asc) * 1.05;
       ctx.font = `${fs}px "Patrick Hand", "Comic Sans MS", cursive`;
       const maxW = W - 48;
       const tw = ctx.measureText(w.word).width;
       if (tw > maxW) { fs *= maxW / tw; ctx.font = `${fs}px "Patrick Hand", "Comic Sans MS", cursive`; }
       ctx.setLineDash([]);
-      ctx.globalAlpha = r === 0 ? .30 : .14;
+      ctx.globalAlpha = r === 0 ? .30 : .15;
       ctx.fillStyle = cssVar('--ink');
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(w.word, 24, base);
@@ -1787,6 +1569,7 @@ function writeAction(a) {
   else if (a === 'guide') { Write.guide = !Write.guide; renderWrite(); }
   else if (a === 'reveal') { Write.reveal = !Write.reveal; renderWrite(); }
   else if (a === 'meaning') { Write.showMeaning = !Write.showMeaning; renderWrite(); }
+  else if (a === 'full') { Write.full = !Write.full; renderWrite(); window.scrollTo(0, 0); }
   else if (a === 'exit-session') { Write.ids = null; Write.idx = 0; Write.strokes = []; renderWrite(); }
 }
 
@@ -1847,44 +1630,39 @@ function driveStatusHTML() {
   if (!Sync.connected()) {
     return `<div class="drive-box"><div class="av">${icon('cloud')}</div><div class="who"><b>Chưa kết nối</b><span class="small muted">Dữ liệu chưa được đưa lên Google Drive.</span></div>
       <button class="btn primary" data-act="drive-connect" ${cid ? '' : 'disabled'}>${icon('cloud', 'sm')}Kết nối Google Drive</button></div>
-      ${cid ? '' : '<p class="small" style="color:var(--warn)">⚠ Cần nhập Google Client ID bên dưới trước khi kết nối.</p>'}`;
+      ${cid ? '' : '<p class="small" style="color:var(--warn)">⚠ Cần nhập Google Client ID ở ô bên dưới trước khi kết nối.</p>'}`;
   }
   const name = localStorage.getItem('vn.name') || '';
   return `<div class="drive-box"><div class="av">${esc((name || Drive.email || 'G')[0].toUpperCase())}</div>
     <div class="who"><b>${esc(Drive.email || 'Tài khoản Google')}</b><span class="small muted">Drive › ${FOLDER} › ${esc(Drive.fileName())} · ${Sync.state === 'error' ? `<span style="color:var(--danger)">${esc(Sync.error)}</span>` : 'đồng bộ ' + fmtAgo(Sync.lastSync)}</span></div>
     <button class="btn primary" data-act="drive-sync">${icon('refresh', 'sm')}Đồng bộ ngay</button>
     <button class="btn ghost" data-act="drive-disconnect">${icon('logout', 'sm')}Ngắt kết nối</button></div>
-    ${isNative() ? '' : `<p class="small muted" style="margin:-4px 0 12px">Đang học trên máy tính công cộng / máy người khác? Khi học xong hãy bấm
+    ${`<p class="small muted" style="margin:-4px 0 12px">Đang học trên máy tính công cộng / máy người khác? Khi học xong hãy bấm
       <button class="btn sm danger" data-act="drive-wipe-local" style="margin-left:4px">${icon('logout', 'sm')}Đăng xuất & xoá dữ liệu trên máy này</button></p>`}`;
 }
 function renderSettings() {
   const s = Store.settings;
   $('#view').innerHTML = `
   <section class="card set-sec">
-    <h3>${icon('folder')}Lưu file trên ${isNative() ? 'điện thoại' : 'máy'}</h3>
-    <p class="desc">Dữ liệu được lưu thành file <b>${FNAME}</b> trong thư mục <b>${FOLDER}</b> để học khi không có mạng và sao lưu nhanh. Bạn có thể mở file để xem hoặc chỉnh sửa.</p>
-    <div id="fileStatus">${fileStatusHTML()}</div>
-  </section>
-
-  <section class="card set-sec">
     <h3>${icon('cloud')}Google Drive – học mọi lúc, mọi nơi</h3>
-    <p class="desc">Mỗi người đăng nhập bằng tài khoản Google của mình. Dữ liệu được lưu vào <b>${FOLDER} › ${esc(Drive.fileName())}</b> trong Google Drive riêng của người đó. Ở bất kỳ máy tính nào có internet, chỉ cần mở trang VocabNote và kết nối Google Drive là lấy được dữ liệu ra học.</p>
+    <p class="desc">Toàn bộ dữ liệu nằm trong <b>một file duy nhất</b>: <b>Google Drive › ${FOLDER} › ${FNAME}</b> của tài khoản bạn đăng nhập. Điện thoại hay máy tính nào cũng dùng chung file này.</p>
     <div id="driveStatus">${driveStatusHTML()}</div>
     <div class="set-row"><div class="t"><b>Tự động đồng bộ</b><span>Bật: tự gửi thay đổi lên Drive và lấy dữ liệu mới khi mở ứng dụng. Tắt: chỉ đồng bộ khi bạn bấm “Đồng bộ ngay”.</span></div>
       <label class="switch"><input type="checkbox" id="sAuto" ${s.autoSync ? 'checked' : ''}><span></span></label></div>
-    <div class="set-row"><div class="t"><b>Tên file dữ liệu trên Drive</b><span>Đổi tên để tách nhiều sổ khác nhau (vd: sổ của con, sổ IELTS).</span></div>
-      <input class="input" id="sFile" style="max-width:240px" value="${esc(s.driveFile)}"></div>
-    <details class="help" ${Sync.clientId() ? '' : 'open'}>
-      <summary>Cấu hình Google Client ID ${CFG.googleClientId ? '(đã được cài sẵn)' : ''}</summary>
-      <div class="field" style="margin-top:10px"><label for="sCid">Google OAuth Client ID</label>
-        <input id="sCid" value="${esc(s.clientId)}" placeholder="${CFG.googleClientId ? 'Đang dùng Client ID cài sẵn trong config.js' : 'xxxxxxxx.apps.googleusercontent.com'}" spellcheck="false">
-        <span class="hint">Chỉ cần làm 1 lần bởi người triển khai ứng dụng. Xem README.md để biết cách tạo.</span></div>
+    <div class="field" style="margin-top:14px"><label for="sCid">Google OAuth Client ID</label>
+      <div class="input-group">
+        <input id="sCid" type="password" value="${esc(s.clientId)}" placeholder="xxxxxxxx.apps.googleusercontent.com" spellcheck="false" autocomplete="off">
+        <button type="button" class="icon-btn" data-act="toggle-cid" title="Hiện / ẩn">${icon('eye')}</button>
+      </div>
+      <span class="hint">Chỉ lưu riêng trên thiết bị này (không nằm trong mã nguồn trang web). Mỗi thiết bị nhập 1 lần. Cùng Client ID + cùng tài khoản Google = dùng chung 1 file dữ liệu.</span></div>
+    <details class="help">
+      <summary>Cách tạo Google Client ID</summary>
       <ol class="steps">
         <li>Vào <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> → tạo dự án mới.</li>
         <li>Bật <b>Google Drive API</b> (APIs &amp; Services → Library).</li>
         <li>Cấu hình <b>OAuth consent screen</b> (External), thêm email người dùng vào Test users hoặc Publish.</li>
         <li>Credentials → Create credentials → <b>OAuth client ID</b> → loại <b>Web application</b>.</li>
-        <li>Authorized JavaScript origins: thêm <code>${esc(location.origin)}</code></li>
+        <li>Ô <b>Authorized JavaScript origins</b>: thêm <code>${esc(location.origin)}</code> (ô Authorized redirect URIs để trống).</li>
         <li>Sao chép Client ID và dán vào ô trên.</li>
       </ol>
     </details>
@@ -1921,13 +1699,17 @@ function renderSettings() {
 
   <section class="card set-sec">
     <h3>${icon('db')}Dữ liệu</h3>
-    <div class="set-row"><div class="t"><b>Xuất dữ liệu</b><span>Tạo thêm một bản sao (JSON đầy đủ, hoặc CSV mở bằng Excel/Google Sheets)</span></div>
-      <button class="btn sm" data-act="export-json">${icon('download', 'sm')}JSON</button><button class="btn sm" data-act="export-csv">${icon('download', 'sm')}CSV</button></div>
-    <div class="set-row"><div class="t"><b>Nhập dữ liệu</b><span>Từ file JSON của VocabNote hoặc CSV (cột: word, ipa, pos, meaning, notes, synonyms, antonyms, examples, tags)</span></div>
-      <button class="btn sm" data-act="import">${icon('upload', 'sm')}Chọn file</button><input type="file" id="importFile" accept=".json,.csv,text/csv,application/json" hidden></div>
+    <div class="set-row"><div class="t"><b>File Excel mẫu</b><span>Tải mẫu, điền từ vựng vào Excel / Google Sheets rồi nhập lại vào ứng dụng.</span></div>
+      <button class="btn sm" data-act="xl-template">${icon('download', 'sm')}Tải file mẫu</button></div>
+    <div class="set-row"><div class="t"><b>Xuất ra Excel</b><span>Toàn bộ sổ từ vựng kèm tiến độ học. Có thể sửa rồi nhập lại để cập nhật.</span></div>
+      <button class="btn sm primary" data-act="xl-export">${icon('excel', 'sm')}Xuất Excel</button></div>
+    <div class="set-row"><div class="t"><b>Nhập từ Excel</b><span>File .xlsx / .xls / .csv. Từ chưa có sẽ được thêm, từ đã có (trùng chữ) được cập nhật theo các ô có nội dung.</span></div>
+      <button class="btn sm" data-act="import">${icon('upload', 'sm')}Chọn file</button><input type="file" id="importFile" accept=".xlsx,.xls,.csv,.ods,.json,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></div>
+    <div class="set-row"><div class="t"><b>Bản sao lưu đầy đủ (JSON)</b><span>Gồm cả lịch ôn tập, thống kê. Nhập lại bằng nút “Chọn file” ở trên.</span></div>
+      <button class="btn sm" data-act="export-json">${icon('download', 'sm')}Tải bản sao lưu</button></div>
     <div class="set-row"><div class="t"><b>Đặt lại tiến độ học</b><span>Giữ từ vựng, xoá số lần học & lịch ôn</span></div>
       <button class="btn sm danger" data-act="reset-progress">Đặt lại</button></div>
-    <div class="set-row"><div class="t"><b>Xoá toàn bộ từ vựng</b><span>${Sync.connected() ? 'Cũng sẽ xoá trên Google Drive khi đồng bộ.' : 'Không thể hoàn tác.'}</span></div>
+    <div class="set-row"><div class="t"><b>Xoá toàn bộ từ vựng</b><span>Cũng sẽ xoá trên Google Drive khi đồng bộ. Không thể hoàn tác.</span></div>
       <button class="btn sm danger" data-act="wipe">${icon('trash', 'sm')}Xoá hết</button></div>
   </section>
   <p class="small muted" style="text-align:center">VocabNote v${APP_VERSION} · Dữ liệu của bạn chỉ lưu trên thiết bị và Google Drive của chính bạn.</p>`;
@@ -1937,8 +1719,10 @@ function renderSettings() {
     s[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); Store.saveSettings(); after?.();
   });
   bind('#sAuto', 'autoSync', v => v, () => s.autoSync && Sync.schedule(300));
-  bind('#sFile', 'driveFile', v => v.trim() || 'VocabNote-data.json', () => { renderSyncUI(); if (Sync.connected()) Sync.run(true); });
-  bind('#sCid', 'clientId', v => v.trim(), () => { const b = $('#driveStatus'); if (b) b.innerHTML = driveStatusHTML(); });
+  bind('#sCid', 'clientId', v => v.trim(), () => {
+    if (s.clientId && !validCid(s.clientId)) toast('Client ID có vẻ chưa đúng định dạng …apps.googleusercontent.com', 'error');
+    const b = $('#driveStatus'); if (b) b.innerHTML = driveStatusHTML();
+  });
   bind('#sAccent', 'accent', v => v, () => { s.voiceURI = ''; Store.saveSettings(); fillVoiceSelect(); TTS.speak('Hello, welcome to VocabNote.'); });
   bind('#sVoice', 'voiceURI', v => v, () => TTS.speak('Hello, this is my voice.'));
   bind('#sAutoSpeak', 'autoSpeak');
@@ -1979,84 +1763,155 @@ function updateInstallUI() {
 
 /* ---------- Xuất / nhập ---------- */
 async function download(name, text, type) {
-  if (isNative()) {
-    try {
-      await nativePlugin('Filesystem').writeFile({ path: FOLDER + '/' + name, data: text, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
-      toast(`Đã lưu ${FOLDER}/${name}`, 'success');
-    } catch (e) { toast('Không lưu được: ' + e.message, 'error'); }
-    return;
-  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 function exportJSON() {
-  download(isNative() || LocalFile.active() ? `vocab-data-backup-${dayKey()}.json` : FNAME, fileText(), 'application/json');
-  localStorage.setItem('vn.lastExport', String(Date.now()));
-  renderFileUI();
+  download(`vocabnote-sao-luu-${dayKey()}.json`, fileText(), 'application/json');
 }
-function exportCSV() {
-  const cols = ['word', 'ipa', 'pos', 'meaning', 'notes', 'synonyms', 'antonyms', 'examples', 'tags', 'status', 'reviews', 'accuracy', 'created'];
-  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = Store.words.map(w => [w.word, w.ipa, w.pos, w.meaning, w.notes, w.synonyms, w.antonyms, w.examples.map(e => e.vi ? `${e.en} :: ${e.vi}` : e.en).join(' | '), w.tags,
-    STATUS_LABEL[status(w)], w.stats.reviews, accuracy(w) ?? '', fmtDate(w.createdAt)].map(q).join(','));
-  download(`vocabnote-${dayKey()}.csv`, '﻿' + [cols.join(','), ...rows].join('\r\n'), 'text/csv;charset=utf-8');
+/* ---------- Excel ---------- */
+let xlsxP = null;
+function loadXLSX() {
+  return xlsxP ||= new Promise((res, rej) => {
+    if (window.XLSX) return res(window.XLSX);
+    const sc = document.createElement('script');
+    sc.src = 'vendor/xlsx.full.min.js';
+    sc.onload = () => res(window.XLSX);
+    sc.onerror = () => { xlsxP = null; rej(new Error('Không tải được thư viện Excel (kiểm tra kết nối mạng)')); };
+    document.head.appendChild(sc);
+  });
 }
-function parseCSV(text) {
-  const rows = []; let row = [], f = '', inQ = false;
-  text = text.replace(/^﻿/, '');
-  const delim = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inQ) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else inQ = false; } else f += c; }
-    else if (c === '"') inQ = true;
-    else if (c === delim) { row.push(f); f = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
-    else f += c;
+const XL_COLS = [
+  ['word', 'Từ vựng (*)', 22], ['ipa', 'Phiên âm', 18], ['pos', 'Từ loại', 10], ['meaning', 'Nghĩa (*)', 30],
+  ['notes', 'Ghi chú cách dùng', 30], ['synonyms', 'Từ đồng nghĩa', 22], ['antonyms', 'Từ trái nghĩa', 18],
+  ['ex1', 'Ví dụ 1', 40], ['vi1', 'Dịch ví dụ 1', 36], ['ex2', 'Ví dụ 2', 40], ['vi2', 'Dịch ví dụ 2', 36],
+  ['ex3', 'Ví dụ 3', 40], ['vi3', 'Dịch ví dụ 3', 36], ['tags', 'Chủ đề', 16], ['starred', 'Đánh dấu (x)', 11]
+];
+const XL_STATS = [['Trạng thái', 11], ['Số lần học', 10], ['Tỉ lệ đúng (%)', 12], ['Ngày thêm', 12]];
+const xlRow = w => [w.word, w.ipa, POS_SHORT[w.pos] || w.pos, w.meaning, w.notes, w.synonyms, w.antonyms,
+  w.examples[0]?.en || '', w.examples[0]?.vi || '', w.examples[1]?.en || '', w.examples[1]?.vi || '',
+  w.examples.slice(2).map(e => e.en).join(' | '), w.examples.slice(2).map(e => e.vi).join(' | '), w.tags, w.starred ? 'x' : ''];
+function xlGuideSheet(X) {
+  const rows = [
+    ['HƯỚNG DẪN NHẬP TỪ VỰNG VÀO VOCABNOTE'], [],
+    ['1. Điền mỗi từ vựng trên một dòng ở trang "Từ vựng". Không đổi tên các cột ở dòng tiêu đề.'],
+    ['2. Bắt buộc: cột "Từ vựng" và "Nghĩa". Các cột khác có thể để trống.'],
+    ['3. Từ loại: n, v, adj, adv, pron, prep, conj, interj, phr v, idiom, phrase (hoặc ghi tiếng Việt: danh từ, động từ, tính từ…).'],
+    ['4. Đồng nghĩa / trái nghĩa / chủ đề: nhiều mục cách nhau bằng dấu phẩy.'],
+    ['5. Có tối đa 3 câu ví dụ mỗi từ, mỗi câu kèm bản dịch (không bắt buộc).'],
+    ['6. Cột "Đánh dấu": gõ x để đánh dấu sao cho từ đó.'],
+    ['7. Lưu file rồi vào ứng dụng: Cài đặt → Dữ liệu → Nhập từ Excel → Chọn file.'],
+    ['8. Từ chưa có trong sổ sẽ được THÊM MỚI. Từ đã có (cùng cách viết) sẽ được CẬP NHẬT theo các ô có nội dung; ô trống giữ nguyên dữ liệu cũ.'],
+    ['9. Các cột Trạng thái, Số lần học, Tỉ lệ đúng, Ngày thêm (trong file xuất ra) chỉ để xem, ứng dụng bỏ qua khi nhập.']
+  ];
+  const ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 120 }];
+  return ws;
+}
+function xlWorkbook(X, rows, withStats) {
+  const head = XL_COLS.map(c => c[1]).concat(withStats ? XL_STATS.map(c => c[0]) : []);
+  const ws = X.utils.aoa_to_sheet([head, ...rows]);
+  ws['!cols'] = XL_COLS.map(c => ({ wch: c[2] })).concat(withStats ? XL_STATS.map(c => ({ wch: c[1] })) : []);
+  ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(1, rows.length), c: head.length - 1 } }) };
+  const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, ws, 'Từ vựng');
+  X.utils.book_append_sheet(wb, xlGuideSheet(X), 'Hướng dẫn');
+  return wb;
+}
+async function exportTemplate() {
+  try {
+    const X = await loadXLSX();
+    const rows = [
+      ['resilient', '/rɪˈzɪliənt/', 'adj', 'kiên cường, mau phục hồi', 'resilient to/against something', 'tough, adaptable', 'fragile',
+        'Children are often more resilient than adults.', 'Trẻ em thường kiên cường hơn người lớn.', 'The economy proved resilient.', 'Nền kinh tế tỏ ra vững vàng.', '', '', 'IELTS, tính cách', 'x'],
+      ['take something for granted', '', 'idiom', 'coi là điều hiển nhiên', '', '', 'appreciate',
+        'We often take our health for granted.', 'Chúng ta thường coi sức khỏe là điều hiển nhiên.', '', '', '', '', 'thành ngữ', '']
+    ];
+    X.writeFile(xlWorkbook(X, rows, false), 'VocabNote-mau-nhap-tu-vung.xlsx');
+  } catch (e) { toast(e.message, 'error'); }
+}
+async function exportExcel() {
+  try {
+    const X = await loadXLSX();
+    const rows = Store.words.map(w => [...xlRow(w), STATUS_LABEL[status(w)], w.stats.reviews, accuracy(w) ?? '', fmtDate(w.createdAt)]);
+    X.writeFile(xlWorkbook(X, rows, true), `VocabNote-tu-vung-${dayKey()}.xlsx`);
+  } catch (e) { toast(e.message, 'error'); }
+}
+function parsePos(v) {
+  const t = String(v || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!t) return '';
+  const vi = { 'danh từ': 'noun', 'động từ': 'verb', 'tính từ': 'adjective', 'trạng từ': 'adverb', 'phó từ': 'adverb', 'đại từ': 'pronoun', 'giới từ': 'preposition',
+    'liên từ': 'conjunction', 'thán từ': 'interjection', 'cụm động từ': 'phrasal verb', 'thành ngữ': 'idiom', 'cụm từ': 'phrase', 'kết hợp từ': 'collocation' };
+  if (vi[t]) return vi[t];
+  if (POS.some(p => p[0] === t)) return t;
+  const short = Object.entries(POS_SHORT).find(([, sh]) => sh === t);
+  if (short) return short[0];
+  return { 'phrasal': 'phrasal verb', 'adjective': 'adjective', 'n.': 'noun' }[t] || t;
+}
+async function importExcel(file) {
+  const X = await loadXLSX();
+  const wb = X.read(await file.arrayBuffer(), { type: 'array' });
+  const sheetName = wb.SheetNames.find(n => n !== 'Hướng dẫn') || wb.SheetNames[0];
+  const rows = X.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', raw: false });
+  const norm = h => String(h || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+  const alias = { 'từ': 'word', 'tu vung': 'word', 'word': 'word', 'nghia': 'meaning', 'nghĩa': 'meaning', 'meaning': 'meaning', 'ipa': 'ipa', 'pos': 'pos',
+    'notes': 'notes', 'ghi chú': 'notes', 'synonyms': 'synonyms', 'antonyms': 'antonyms', 'tags': 'tags', 'examples': 'examples' };
+  let hi = rows.findIndex(r => r.some(c => ['từ vựng', 'word', 'từ'].includes(norm(c))));
+  if (hi < 0) throw new Error('Không tìm thấy dòng tiêu đề có cột "Từ vựng". Hãy dùng file mẫu.');
+  const idx = {};
+  rows[hi].forEach((h, i) => {
+    const n = norm(h);
+    const col = XL_COLS.find(c => norm(c[1]) === n);
+    const key = col ? col[0] : alias[n];
+    if (key && idx[key] === undefined) idx[key] = i;
+  });
+  const truthy = v => /^(x|1|có|co|yes|true|★|\*)$/i.test(String(v).trim());
+  let added = 0, updated = 0, skipped = 0;
+  for (const r of rows.slice(hi + 1)) {
+    const g = k => idx[k] === undefined ? '' : String(r[idx[k]] ?? '').trim();
+    const word = g('word').replace(/\s+/g, ' ');
+    if (!word) continue;
+    const exs = [];
+    for (const n of [1, 2, 3]) {
+      const ens = g('ex' + n).split('|').map(x => x.trim()), vis = g('vi' + n).split('|').map(x => x.trim());
+      ens.forEach((en, i) => { if (en) exs.push({ en, vi: vis[i] || '' }); });
+    }
+    if (!exs.length && g('examples')) g('examples').split('|').forEach(x => { const [en, vi = ''] = x.split('::'); if (en.trim()) exs.push({ en: en.trim(), vi: vi.trim() }); });
+    const fields = { ipa: g('ipa'), pos: parsePos(g('pos')), meaning: g('meaning'), notes: g('notes'),
+      synonyms: splitList(g('synonyms')).join(', '), antonyms: splitList(g('antonyms')).join(', '), tags: splitList(g('tags')).join(', ') };
+    const cur = Store.findByText(word);
+    if (cur) {
+      const before = wordSig(cur);
+      for (const [k, v] of Object.entries(fields)) if (v) cur[k] = v;
+      if (exs.length) cur.examples = exs;
+      if (idx.starred !== undefined && g('starred') !== '') cur.starred = truthy(g('starred'));
+      if (wordSig(cur) !== before) { cur.updatedAt = Date.now(); updated++; } else skipped++;
+    } else {
+      if (!fields.meaning) { skipped++; continue; }
+      const w = Object.assign(blankWord(), fields, { word, examples: exs, starred: truthy(g('starred')) });
+      Store.data.words.unshift(w); Store.logDay('added'); added++;
+    }
   }
-  if (f || row.length) { row.push(f); rows.push(row); }
-  return rows.filter(r => r.some(x => x.trim()));
+  Store.save();
+  refreshCurrent();
+  toast(`Excel: thêm ${added} từ mới, cập nhật ${updated} từ${skipped ? `, bỏ qua ${skipped} dòng (không đổi hoặc thiếu nghĩa)` : ''}`, 'success');
 }
 async function importFile(file) {
-  const text = await file.text();
-  let incoming = [];
-  try {
-    if (/\.json$/i.test(file.name) || text.trim().startsWith('{') || text.trim().startsWith('[')) {
-      const j = JSON.parse(text.replace(/^\ufeff/, ''));
-      const mode = Store.words.length ? await askMergeMode(text) : 'replace';
-      if (!mode) return;
-      const n = adoptFile(j, mode);
-      LocalFile.markDirty('*'); Store.save();
-      toast(`Đã nhập dữ liệu từ ${file.name} (${n} thay đổi)`, 'success');
-      refreshCurrent();
-      return;
-    } else {
-      const rows = parseCSV(text);
-      const head = rows.shift().map(h => h.trim().toLowerCase());
-      const idx = n => head.findIndex(h => h === n || (n === 'word' && (h === 'từ' || h === 'tu')) || (n === 'meaning' && (h === 'nghĩa' || h === 'nghia')));
-      const I = Object.fromEntries(['word', 'ipa', 'pos', 'meaning', 'notes', 'synonyms', 'antonyms', 'examples', 'tags'].map(k => [k, idx(k)]));
-      if (I.word < 0) { I.word = 0; if (I.meaning < 0) I.meaning = 1; rows.unshift(head); }
-      incoming = rows.map(r => {
-        const g = k => I[k] >= 0 ? (r[I[k]] || '').trim() : '';
-        const w = blankWord();
-        Object.assign(w, { word: g('word'), ipa: g('ipa'), pos: g('pos'), meaning: g('meaning'), notes: g('notes'), synonyms: g('synonyms'), antonyms: g('antonyms'), tags: g('tags'),
-          examples: g('examples').split('|').map(x => x.trim()).filter(Boolean).map(x => { const [en, vi = ''] = x.split('::'); return { en: en.trim(), vi: vi.trim() }; }) });
-        return w;
-      }).filter(w => w.word);
-    }
-  } catch (e) { toast('File không hợp lệ: ' + e.message, 'error'); return; }
-  if (!incoming.length) { toast('Không tìm thấy từ vựng nào trong file', 'error'); return; }
-  let added = 0, skipped = 0;
-  for (const w of incoming) {
-    if (Store.byId(w.id)) { const cur = Store.byId(w.id); if (w.updatedAt > cur.updatedAt) Object.assign(cur, w); else skipped++; continue; }
-    if (Store.findByText(w.word)) { skipped++; continue; }
-    delete Store.data.deleted[w.id];
-    Store.data.words.push(w); added++;
+  if (!/\.json$/i.test(file.name)) {
+    try { await importExcel(file); } catch (e) { toast('Không nhập được file: ' + e.message, 'error'); }
+    return;
   }
-  Store.data.words.sort((a, b) => b.createdAt - a.createdAt);
-  Store.save();
-  toast(`Đã nhập ${added} từ${skipped ? `, bỏ qua ${skipped} từ trùng` : ''}`, 'success');
+  try {
+    const text = await file.text();
+    const j = JSON.parse(text.replace(/^\ufeff/, ''));
+    const mode = Store.words.length ? await askMergeMode(text) : 'replace';
+    if (!mode) return;
+    const n = adoptFile(j, mode);
+    Store.save();
+    refreshCurrent();
+    toast(`Đã nhập dữ liệu từ ${file.name} (${n} thay đổi)`, 'success');
+  } catch (e) { toast('File không hợp lệ: ' + e.message, 'error'); }
 }
 
 /* =========================================================
@@ -2064,6 +1919,12 @@ async function importFile(file) {
    ========================================================= */
 document.addEventListener('click', e => {
   const t = e.target;
+  const rb = t.closest('[data-rec]');
+  if (rb) { e.stopPropagation(); Rec.toggle(rb.dataset.rec); return; }
+  const rp = t.closest('[data-rec-play]');
+  if (rp) { e.stopPropagation(); Rec.play(rp.dataset.recPlay); return; }
+  const rc = t.closest('[data-rec-cmp]');
+  if (rc) { e.stopPropagation(); Rec.compare(rc.dataset.recCmp, rc.closest('[data-rec-wrap]')?.dataset.text || ''); return; }
   const sp = t.closest('[data-speak]');
   if (sp) { e.stopPropagation(); TTS.speak(sp.dataset.speak, sp.dataset.rate ? +sp.dataset.rate : undefined); return; }
   const star = t.closest('[data-star]');
@@ -2119,20 +1980,19 @@ document.addEventListener('click', e => {
       if (confirm('Đăng xuất Google và XOÁ toàn bộ dữ liệu VocabNote trong trình duyệt của máy này?\nDữ liệu trên Google Drive vẫn còn nguyên.')) {
         clearTimeout(Sync.timer); Drive.disconnect();
         Object.keys(localStorage).filter(k => k.startsWith('vn.')).forEach(k => localStorage.removeItem(k));
-        IDB.del('fileHandle').catch(() => {}).finally(() => { location.hash = ''; location.reload(); });
+        location.hash = ''; location.reload();
       }
       break;
-    case 'file-save': LocalFile.save(true).then(() => LocalFile.state === 'ok' && toast('Đã lưu file dữ liệu', 'success')); break;
-    case 'file-reload': LocalFile.blocked = false; LocalFile.safeLoad('sync').then(n => toast(n ? `Đã cập nhật ${n} thay đổi từ file` : 'Dữ liệu đã khớp với file')); break;
-    case 'file-folder': LocalFile.pickFolder(); break;
-    case 'file-open': LocalFile.pickFile(); break;
-    case 'file-grant': LocalFile.regrant(); break;
-    case 'file-forget': if (confirm('Ngừng lưu vào file này? (File vẫn còn trên máy, dữ liệu trong ứng dụng không bị xoá)')) { LocalFile.forget(); renderSettings(); } break;
+    case 'xl-template': exportTemplate(); break;
+    case 'xl-export': exportExcel(); break;
+    case 'toggle-cid': { const i = $('#sCid'); if (i) i.type = i.type === 'password' ? 'text' : 'password'; break; }
+    case 'gate-connect': gateConnect(); break;
+    case 'gate-offline': hideGate(); toast('Đang dùng dữ liệu đã tải lần trước. Bấm nút Drive ở góc trên để đồng bộ khi sẵn sàng.'); break;
+    case 'gate-change-cid': Store.settings.clientId = ''; Store.saveSettings(); showGate(); break;
     case 'drive-disconnect':
-      if (confirm('Ngắt kết nối Google Drive? Dữ liệu vẫn được giữ trên máy này và trên Drive.')) { Drive.disconnect(); Sync.setState('off'); renderSettings(); }
+      if (confirm('Ngắt kết nối Google Drive? Dữ liệu trên Drive vẫn còn nguyên. Để dùng tiếp ứng dụng bạn sẽ cần kết nối lại.')) { Drive.disconnect(); Sync.setState('off'); renderSettings(); showGate(); }
       break;
     case 'export-json': exportJSON(); break;
-    case 'export-csv': exportCSV(); break;
     case 'import': $('#importFile').click(); break;
     case 'reset-progress':
       if (confirm('Đặt lại toàn bộ tiến độ học (số lần học, lịch ôn, trạng thái đã thuộc)?')) {
@@ -2156,19 +2016,12 @@ $$('dialog').forEach(d => d.addEventListener('click', e => {
   const r = d.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
 }));
-$('#detail').addEventListener('close', () => { if (TTS.supported) speechSynthesis.cancel(); });
+$('#detail').addEventListener('close', () => { if (TTS.supported) speechSynthesis.cancel(); Rec.stop(); Rec.audio?.pause(); });
 
 $('#addBtn').addEventListener('click', () => openEditor(null));
 $('#fab').addEventListener('click', () => openEditor(null));
 $('#syncPill').addEventListener('click', () => { if (!Sync.connected()) go('settings'); else Sync.run(true); });
 $('#installBtnSide').addEventListener('click', doInstall);
-$('#filePill').addEventListener('click', () => {
-  const F = LocalFile;
-  if (F.state === 'permission') F.regrant();
-  else if (F.state === 'ok') F.save(true).then(() => toast('Đã lưu file dữ liệu', 'success'));
-  else go('settings');
-});
-
 document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
@@ -2190,11 +2043,7 @@ let resizeT;
 window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (current === 'write') Write.resize?.(); }, 120); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 
-window.addEventListener('focus', () => LocalFile.check());
-setInterval(() => { if (document.visibilityState === 'visible') LocalFile.check(); }, 10e3);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') LocalFile.check();
-  if (document.visibilityState === 'hidden' && LocalFile.timer) LocalFile.save();
   if (document.visibilityState === 'visible' && Sync.connected() && Drive.hasToken() && Date.now() - Sync.lastSync > 30e3) Sync.run(false);
   if (document.visibilityState === 'hidden' && Sync.state === 'pending') Sync.run(false);
 });
@@ -2202,6 +2051,46 @@ setInterval(() => { if (document.visibilityState === 'visible' && Sync.connected
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; updateInstallUI(); });
 window.addEventListener('appinstalled', () => { installPrompt = null; updateInstallUI(); toast('Đã cài VocabNote!', 'success'); });
+
+/* =========================================================
+   MÀN HÌNH KẾT NỐI GOOGLE DRIVE (khi mở ứng dụng)
+   ========================================================= */
+const validCid = v => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/i.test(String(v).trim());
+function showGate(msg = '') {
+  const cid = Sync.clientId();
+  const back = Sync.connected() || !!Drive.email;
+  const gate = $('#gate');
+  gate.innerHTML = `<div class="gate-card card">
+    <img src="icons/icon.svg" width="64" height="64" alt="">
+    <h2>${back ? 'Chào mừng bạn trở lại!' : 'Chào mừng đến với VocabNote'}</h2>
+    <p class="muted">${back && Drive.email
+      ? `Kết nối Google Drive <b>${esc(Drive.email)}</b> để tải dữ liệu mới nhất và tiếp tục học.`
+      : `Sổ từ vựng của bạn được lưu trong <b>một file duy nhất</b> trên Google Drive của bạn (<b>${FOLDER} › ${FNAME}</b>), dùng chung cho mọi máy tính và điện thoại.`}</p>
+    ${cid ? `<div class="gate-cid">${icon('check', 'sm')}Đã lưu Client ID trên thiết bị này (…${esc(cid.split('-')[0].slice(-4))}) · <a href="#" data-act="gate-change-cid">nhập lại</a></div>`
+      : `<div class="field" style="text-align:left;margin-bottom:12px"><label for="gateCid">Google OAuth Client ID</label>
+        <input id="gateCid" type="password" placeholder="xxxxxxxx.apps.googleusercontent.com" spellcheck="false" autocomplete="off">
+        <span class="hint">Chỉ cần nhập 1 lần trên mỗi thiết bị. Được lưu riêng trên thiết bị này.</span></div>`}
+    <button class="btn primary lg w100" data-act="gate-connect">${icon('cloud')}Kết nối Google Drive</button>
+    ${back && Store.words.length ? `<button class="btn ghost w100" data-act="gate-offline">Học tạm với dữ liệu đã tải lần trước (${Store.words.length} từ)</button>` : ''}
+    <div class="gate-err" id="gateErr">${esc(msg)}</div>
+  </div>`;
+  gate.classList.remove('hidden');
+  document.body.classList.add('gated');
+  setTimeout(() => $('#gateCid')?.focus(), 50);
+}
+function hideGate() { $('#gate').classList.add('hidden'); document.body.classList.remove('gated'); }
+async function gateConnect() {
+  const inp = $('#gateCid');
+  if (inp) {
+    const v = inp.value.trim();
+    if (!validCid(v)) { $('#gateErr').textContent = 'Client ID chưa đúng. Client ID có dạng 1234567890-abc…xyz.apps.googleusercontent.com'; inp.focus(); return; }
+    Store.settings.clientId = v; Store.saveSettings();
+  }
+  $('#gateErr').textContent = 'Đang kết nối…';
+  await Sync.run(true);
+  if (Sync.state === 'ok') { hideGate(); if (current === 'settings') renderSettings(); else route(); }
+  else if (!$('#gate').classList.contains('hidden')) $('#gateErr').textContent = Sync.error || 'Chưa kết nối được. Hãy thử lại.';
+}
 
 /* =========================================================
    KHỞI ĐỘNG
@@ -2215,14 +2104,14 @@ window.addEventListener('appinstalled', () => { installPrompt = null; updateInst
   window.addEventListener('hashchange', route);
   route();
   updateBadges();
-  if (Sync.connected()) Sync.state = Drive.hasToken() || isNative() ? 'idle' : 'auth';
+  if (Sync.connected()) Sync.state = Drive.hasToken() ? 'idle' : 'auth';
   renderSyncUI();
-  renderFileUI();
-  LocalFile.init().finally(() => {
-    if (Sync.connected() && Store.settings.autoSync && (Drive.hasToken() || isNative())) Sync.run(false);
-  });
-  if (isNative()) document.documentElement.classList.add('native');
-  if (!isNative() && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  $('#appFoot').innerHTML = CFG.contactEmail ? `<span>Email:&nbsp;<a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a></span>` : '';
+  $('#sideContact').innerHTML = $('#appFoot').innerHTML;
+  // Bắt buộc kết nối Google Drive khi mở ứng dụng
+  if (Sync.connected() && Drive.hasToken()) Sync.run(false);
+  else showGate();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
   }
 })();
