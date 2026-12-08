@@ -1,5 +1,5 @@
 // Service worker: cho phép VocabNote chạy offline.
-const CACHE = 'vocabnote-v1.2.0';
+const CACHE = 'vocabnote-v1.3.0';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './vendor/xlsx.full.min.js'];
 
@@ -19,6 +19,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return; // Google API, từ điển: luôn đi mạng
+  if (url.pathname.includes('/vdict/')) return; // tra vdict.com qua máy chủ: luôn đi mạng
   // File của ứng dụng: lấy mạng trước (để luôn có bản mới), mất mạng thì dùng cache
   e.respondWith(
     fetch(req).then(r => { if (r.ok) caches.open(CACHE).then(c => c.put(req, r.clone())); return r; })

@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -89,6 +89,7 @@ const ICONS = {
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   palette: '<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/>',
   db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
+  arrowDown: '<path d="M12 5v14M5 12l7 7 7-7"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>',
@@ -116,7 +117,7 @@ function toast(msg, type = '') {
    KHO DỮ LIỆU (lưu cục bộ + đồng bộ Drive)
    ========================================================= */
 const DEFAULT_SETTINGS = {
-  clientId: '', autoSync: true,
+  autoSync: true,
   accent: 'en-US', voiceURI: '', rate: 0.9, autoSpeak: true,
   theme: 'auto', sessionSize: 20, newPerSession: 10, dailyGoal: 20,
   studySource: 'due', direction: 'en-vi'
@@ -171,7 +172,7 @@ function normalizeWord(w) {
   const out = { ...b, ...w };
   out.srs = { ...b.srs, ...(w.srs || {}) };
   out.stats = { ...b.stats, ...(w.stats || {}) };
-  out.examples = Array.isArray(w.examples) ? w.examples.map(e => typeof e === 'string' ? { en: e, vi: '' } : { en: e.en || '', vi: e.vi || '' }).filter(e => e.en) : [];
+  out.examples = Array.isArray(w.examples) ? w.examples.map(e => typeof e === 'string' ? { en: e, vi: '', gr: '' } : { en: e.en || '', vi: e.vi || '', gr: e.gr || '' }).filter(e => e.en) : [];
   for (const k of ['word', 'ipa', 'pos', 'meaning', 'notes', 'synonyms', 'antonyms', 'tags']) out[k] = String(out[k] ?? '');
   if (!out.id) out.id = uid();
   out.updatedAt = +out.updatedAt || Date.now();
@@ -284,6 +285,7 @@ async function lookupWord(word) {
 function dictLinks(w) {
   const q = encodeURIComponent(w.trim());
   return `<div class="dict-links">
+    <a href="${vdictUrl(w)}" target="_blank" rel="noopener">${icon('ext', 'sm')}vdict.com</a>
     <a href="https://dictionary.cambridge.org/dictionary/english-vietnamese/${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Cambridge Anh–Việt</a>
     <a href="https://www.oxfordlearnersdictionaries.com/search/english/?q=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Oxford</a>
     <a href="https://dict.laban.vn/find?type=1&query=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Laban</a>
@@ -291,6 +293,217 @@ function dictLinks(w) {
     <a href="https://youglish.com/pronounce/${q}/english" target="_blank" rel="noopener">${icon('ext', 'sm')}YouGlish</a>
   </div>`;
 }
+
+/* ---------- Tra từ điển vdict.com ----------
+   Trình duyệt không cho trang web đọc trực tiếp vdict.com (CORS), nên ứng dụng gọi qua
+   đường dẫn cùng tên miền "vdict/…". Trên Netlify, file _redirects chuyển tiếp đường dẫn này
+   tới https://vdict.com/… Khi chạy thử trên máy, dùng dev-server.py (cũng có sẵn đường dẫn này). */
+const VDICT = 'https://vdict.com/';
+const vdictPath = w => encodeURIComponent(w.trim().replace(/\s+/g, ' ')) + ',1,0,0.html';
+const vdictUrl = w => VDICT + vdictPath(w);
+const VDICT_POS = { noun: 'noun', verb: 'verb', adjective: 'adjective', adverb: 'adverb', pronoun: 'pronoun', preposition: 'preposition',
+  conjunction: 'conjunction', interjection: 'interjection', phrasal_verb: 'phrasal verb', 'phrasal verb': 'phrasal verb', idiom: 'idiom', phrase: 'phrase' };
+async function vdictLookup(word) {
+  let r;
+  try { r = await fetch(new URL('vdict/' + vdictPath(word), location.href), { headers: { Accept: 'text/html' } }); }
+  catch { return { proxy: false }; }
+  const html = await r.text().catch(() => '');
+  // Không phải trang vdict (chưa có đường chuyển tiếp) → báo để dùng từ điển dự phòng
+  if (!/vdict/i.test(html.slice(0, 4000))) return { proxy: false };
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const txt = el => (el?.textContent || '').replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
+  const entry = doc.querySelector('article.word-entry, .word-entry');
+  if (!entry) return { proxy: true, found: false };
+  const out = {
+    proxy: true, found: true, url: vdictUrl(word),
+    word: txt(entry.querySelector('h1')) || word,
+    ipa: txt(entry.querySelector('.pronunciation .ipa, .ipa')),
+    summary: doc.querySelector('meta[name="description"]')?.content || '',
+    senses: [], phrases: [], notes: [], synonyms: [], antonyms: []
+  };
+  entry.querySelectorAll('section.unified-senses').forEach(sec => {
+    const dp = (sec.dataset.pos || '').toLowerCase();
+    const items = [...sec.querySelectorAll('li.meaning')].map(li => ({
+      main: txt(li.querySelector('.meaning-value strong')) || txt(li.querySelector('.meaning-value')),
+      alt: txt(li.querySelector('.unified-alternatives')).replace(/^[;,\s]+/, ''),
+      expl: txt(li.querySelector('.unified-explanation')),
+      examples: [...li.querySelectorAll('li.example')].map(ex => ({ en: txt(ex.querySelector('div:not(.translation)')), vi: txt(ex.querySelector('.translation')) })).filter(e => e.en)
+    })).filter(m => m.main);
+    if (items.length) out.senses.push({ pos: VDICT_POS[dp] || VDICT_POS[dp.replace(/\s+/g, '_')] || '', posVi: txt(sec.querySelector('.word-type')) || dp, items });
+  });
+  entry.querySelectorAll('.unified-phrases li.unified-phrase').forEach(li => {
+    out.phrases.push({ text: txt(li.querySelector('strong')), label: txt(li.querySelector('.unified-label')), mean: txt(li.querySelector('div')) });
+  });
+  entry.querySelectorAll('.unified-notes li').forEach(li => out.notes.push(txt(li)));
+  doc.querySelectorAll('.relation-group').forEach(g => {
+    const t = txt(g.querySelector('.relation-title')).toLowerCase();
+    const list = [...g.querySelectorAll('a')].map(a => txt(a)).filter(Boolean);
+    if (t.startsWith('từ đồng nghĩa') || t.startsWith('synonym')) out.synonyms = list.slice(0, 10);
+    if (t.startsWith('từ trái nghĩa') || t.startsWith('antonym')) out.antonyms = list.slice(0, 8);
+  });
+  if (!out.senses.length && !out.summary) out.found = false;
+  return out;
+}
+
+/* ---------- Gợi ý phân tích ngữ pháp cho câu ví dụ ----------
+   Phân tích dựa trên quy tắc đơn giản (vị trí, dạng từ, từ đứng trước/sau).
+   Kết quả là bản nháp để người học đọc lại và chỉnh sửa. */
+const G_BE = ['am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', "'m", "'re", "'s", "isn't", "aren't", "wasn't", "weren't"];
+const G_LINK = ['become', 'becomes', 'became', 'seem', 'seems', 'seemed', 'look', 'looks', 'looked', 'feel', 'feels', 'felt', 'remain', 'remains', 'remained',
+  'stay', 'stays', 'stayed', 'get', 'gets', 'got', 'sound', 'sounds', 'sounded', 'appear', 'appears', 'appeared', 'prove', 'proves', 'proved', 'grow', 'grows', 'grew', 'keep', 'keeps', 'kept', 'turn', 'turns', 'turned'];
+const G_MODAL = ['can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must', "'ll", "'d", "can't", "cannot", "won't", "wouldn't", "shouldn't", "couldn't", "mustn't"];
+const G_HAVE = ['have', 'has', 'had', "'ve", "haven't", "hasn't", "hadn't"];
+const G_DO = ['do', 'does', 'did', "don't", "doesn't", "didn't"];
+const G_DET = ['a', 'an', 'the', 'this', 'that', 'these', 'those', 'my', 'your', 'his', 'her', 'its', 'our', 'their', 'some', 'any', 'no', 'every', 'each', 'much', 'many', 'another', 'such'];
+const G_PREP = ['in', 'on', 'at', 'of', 'for', 'to', 'with', 'about', 'by', 'from', 'into', 'onto', 'without', 'before', 'after', 'against', 'toward', 'towards',
+  'through', 'over', 'under', 'between', 'among', 'despite', 'during', 'like', 'upon', 'within', 'across', 'behind', 'around', 'off', 'out', 'up', 'down', 'than'];
+const G_ADV = ['very', 'so', 'too', 'quite', 'really', 'extremely', 'highly', 'incredibly', 'remarkably', 'often', 'always', 'never', 'usually', 'sometimes',
+  'still', 'also', 'not', 'just', 'pretty', 'rather', 'fairly', 'especially', 'truly', 'surprisingly', 'already', 'even', 'only'];
+const G_IRREG = { go: 'went gone', take: 'took taken', give: 'gave given', get: 'got gotten', make: 'made made', come: 'came come', run: 'ran run', see: 'saw seen',
+  do: 'did done', have: 'had had', know: 'knew known', think: 'thought thought', bring: 'brought brought', buy: 'bought bought', find: 'found found', keep: 'kept kept',
+  leave: 'left left', tell: 'told told', say: 'said said', put: 'put put', set: 'set set', break: 'broke broken', speak: 'spoke spoken', write: 'wrote written',
+  begin: 'began begun', choose: 'chose chosen', fall: 'fell fallen', grow: 'grew grown', hold: 'held held', lose: 'lost lost', meet: 'met met', pay: 'paid paid',
+  stand: 'stood stood', understand: 'understood understood', win: 'won won', wear: 'wore worn', drive: 'drove driven', eat: 'ate eaten', forget: 'forgot forgotten',
+  feel: 'felt felt', become: 'became become', show: 'showed shown', send: 'sent sent', spend: 'spent spent', build: 'built built', catch: 'caught caught',
+  teach: 'taught taught', fight: 'fought fought', seek: 'sought sought', sell: 'sold sold', sit: 'sat sat', lead: 'led led', read: 'read read', let: 'let let',
+  cut: 'cut cut', hit: 'hit hit', rise: 'rose risen', bear: 'bore borne', draw: 'drew drawn', fly: 'flew flown', hide: 'hid hidden', ride: 'rode ridden',
+  shake: 'shook shaken', steal: 'stole stolen', swim: 'swam swum', throw: 'threw thrown', wake: 'woke woken', overcome: 'overcame overcome', undertake: 'undertook undertaken' };
+function gForms(b) {
+  const f = { [b]: 'base' };
+  const add = (x, t) => { if (!(x in f)) f[x] = t; };
+  const dbl = /[^aeiou][aeiou][bdgklmnprt]$/.test(b) && b.length <= 6;
+  if (/(s|x|z|ch|sh|o)$/.test(b)) add(b + 'es', 's'); else if (/[^aeiou]y$/.test(b)) add(b.slice(0, -1) + 'ies', 's'); else add(b + 's', 's');
+  if (/e$/.test(b)) add(b + 'd', 'ed'); else if (/[^aeiou]y$/.test(b)) add(b.slice(0, -1) + 'ied', 'ed'); else { add(b + 'ed', 'ed'); if (dbl) add(b + b.slice(-1) + 'ed', 'ed'); }
+  if (/ie$/.test(b)) add(b.slice(0, -2) + 'ying', 'ing'); else if (/[^e]e$/.test(b) && b !== 'be') add(b.slice(0, -1) + 'ing', 'ing'); else { add(b + 'ing', 'ing'); if (dbl) add(b + b.slice(-1) + 'ing', 'ing'); }
+  const irr = G_IRREG[b];
+  if (irr) { const [v2, v3] = irr.split(' '); add(v2, v2 === v3 ? 'v23' : 'v2'); add(v3, v2 === v3 ? 'v23' : 'v3'); }
+  if (/[^aeiou]y$/.test(b)) { add(b.slice(0, -1) + 'ier', 'er'); add(b.slice(0, -1) + 'iest', 'est'); }
+  else if (/e$/.test(b)) { add(b + 'r', 'er'); add(b + 'st', 'est'); }
+  else { add(b + 'er', 'er'); add(b + 'est', 'est'); }
+  add(b + "'s", 'poss');
+  return f;
+}
+function analyzeGrammar(word, pos, sentence) {
+  const W = word.toLowerCase().replace(/[’]/g, "'").split(/\s+/).filter(Boolean);
+  const toks = (sentence.replace(/[’]/g, "'").match(/[A-Za-z]+(?:'[A-Za-z]+)?|[.,!?;:]/g) || []);
+  const low = toks.map(t => t.toLowerCase());
+  const lines = [];
+  const quote = s => `“${s}”`;
+  const isPlace = t => ['something', 'sth', 'somebody', 'someone', 'sb', "one's", 'oneself', 'smth'].includes(t);
+  // Tìm vị trí từ/cụm từ trong câu
+  const forms = gForms(W[0]);
+  let at = -1, form = '', end = -1, fills = [];
+  for (let i = 0; i < low.length && at < 0; i++) {
+    if (!(low[i] in forms)) continue;
+    let j = i + 1, ok = true, pend = null;
+    const fl = [];
+    for (const w of W.slice(1)) {
+      if (isPlace(w)) { pend = w; continue; }
+      const k = low.slice(j, j + 5).indexOf(w);
+      if (k < 0) { ok = false; break; }
+      if (k > 0) fl.push([pend, toks.slice(j, j + k).join(' ')]);
+      pend = null; j = j + k + 1;
+    }
+    if (ok && pend) { // chỗ trống ở cuối cụm (vd: give up something)
+      const STOP = ['last', 'next', 'yesterday', 'today', 'tomorrow', 'ago', 'now', 'then', 'because', 'when', 'and', 'but', 'or', 'if', 'every', 'again', 'already', ...G_PREP];
+      let n = 0;
+      while (n < 4 && j + n < low.length && !/^[.,!?;:]$/.test(low[j + n]) && !(n > 0 && STOP.includes(low[j + n]))) { n++; if (!G_DET.includes(low[j + n - 1])) break; }
+      if (n > 0) { fl.push([pend, toks.slice(j, j + n).join(' ')]); j += n; }
+    }
+    if (ok) { at = i; form = forms[low[i]]; end = j - 1; fills = fl; }
+  }
+  if (at < 0) return `• Không thấy ${quote(word)} (hoặc dạng biến đổi của nó) trong câu. Hãy kiểm tra lại câu ví dụ.`;
+  const used = toks.slice(at, Math.max(end, at) + 1).join(' ');
+  const prev = low[at - 1] || '', prev2 = low[at - 2] || '';
+  const next = low[end + 1] || '', nextRaw = toks[end + 1] || '';
+  const isWord = t => /^[a-z']+$/.test(t);
+  const before = [prev, prev2];
+  const anyBefore = list => before.some(t => list.includes(t));
+  const multi = W.length > 1;
+  let p = pos || (multi ? 'phrase' : '');
+  if (!p) {
+    if (['ing', 'ed', 'v2', 'v3', 'v23'].includes(form) || G_MODAL.includes(prev) || prev === 'to' || G_DO.includes(prev)) p = 'verb';
+    else if (G_DET.includes(prev)) p = 'noun';
+    else if (G_BE.includes(prev) || G_LINK.includes(prev)) p = 'adjective';
+  }
+  const formName = { base: 'nguyên dạng', s: 'thêm -s/-es', ed: 'thêm -ed', ing: 'thêm -ing', v2: 'quá khứ (V2, bất quy tắc)', v3: 'quá khứ phân từ (V3, bất quy tắc)',
+    v23: 'V2/V3 (bất quy tắc)', er: 'so sánh hơn (-er)', est: 'so sánh nhất (-est)', poss: 'sở hữu cách (\'s)' }[form] || form;
+  lines.push(`• Dạng dùng trong câu: ${quote(used)}${form !== 'base' ? ` (${formName})` : ' (nguyên dạng)'}.`);
+  const verbish = p === 'verb' || p === 'phrasal verb' || (multi && ['idiom', 'phrase', 'collocation'].includes(p) && W[0] in G_IRREG_OR_VERB());
+  if (verbish) {
+    const lbl = p === 'phrasal verb' ? 'Cụm động từ' : multi ? 'Cụm từ (bắt đầu bằng động từ)' : 'Động từ';
+    fills.forEach(([ph, t]) => lines.push(ph ? `• Phần ${quote(ph)} của cụm được thay bằng ${quote(t)} (tân ngữ).` : `• ${lbl} tách được: ${quote(t)} chen giữa các thành phần.`));
+    const irrV3 = (G_IRREG[W[0]] || '').split(' ')[1];
+    if (form === 'base' && irrV3 === W[0] && (anyBefore(G_HAVE) || anyBefore(G_BE))) form = 'v3';
+    if (form === 'ing') {
+      if (anyBefore(G_BE)) lines.push(`• ${lbl} ở thì tiếp diễn: be (${prev}) + V-ing.`);
+      else if (G_PREP.includes(prev)) lines.push(`• Sau giới từ ${quote(prev)} → dùng V-ing (danh động từ).`);
+      else if (at === 0 || /^[.,!?;:]$/.test(prev)) lines.push(`• V-ing đứng đầu câu/mệnh đề → danh động từ làm chủ ngữ, hoặc mệnh đề phân từ.`);
+      else lines.push(`• V-ing: danh động từ (sau một số động từ như enjoy, avoid, keep…) hoặc phân từ hiện tại.`);
+    } else if (['ed', 'v3', 'v23', 'v2'].includes(form)) {
+      if (anyBefore(G_HAVE)) lines.push(`• Thì hoàn thành: ${before.find(t => G_HAVE.includes(t))} + V3 (quá khứ phân từ).`);
+      else if (anyBefore(G_BE) && form !== 'v2') lines.push(`• Câu bị động: be (${before.find(t => G_BE.includes(t))}) + V3${next === 'by' ? ', tác nhân đứng sau “by”' : ''}.`);
+      else if (G_MODAL.includes(prev)) lines.push(`• Sau động từ khuyết thiếu cần V nguyên mẫu; kiểm tra lại dạng ${quote(toks[at])}.`);
+      else lines.push(`• Thì quá khứ đơn (V2/V-ed): hành động đã xảy ra và kết thúc trong quá khứ.`);
+    } else if (form === 's') {
+      lines.push(`• Thì hiện tại đơn, chủ ngữ ngôi thứ 3 số ít → động từ thêm -s/-es.`);
+    } else if (form === 'base') {
+      if (prev === 'to') lines.push(`• To + V nguyên mẫu (to-infinitive)${G_PREP.includes(prev2) ? '' : ': chỉ mục đích hoặc đứng sau động từ/tính từ như want, need, able…'}.`);
+      else if (anyBefore(G_MODAL)) lines.push(`• Động từ khuyết thiếu ${quote(before.find(t => G_MODAL.includes(t)))} + V nguyên mẫu (không “to”).`);
+      else if (anyBefore(G_DO)) lines.push(`• Trợ động từ ${quote(before.find(t => G_DO.includes(t)))} + V nguyên mẫu (câu hỏi/phủ định/nhấn mạnh).`);
+      else if (at === 0 || (at === 1 && ['never', 'please', 'always', 'just'].includes(prev))) lines.push(`• V nguyên mẫu đứng đầu câu → câu mệnh lệnh${prev === 'never' ? ' phủ định (Never + V = đừng bao giờ…)' : ''}.`);
+      else if (['let', "let's", 'make', 'made', 'help', 'helps', 'helped'].includes(prev2) || ['let', 'make', 'help'].includes(prev)) lines.push(`• Sau let/make/help + tân ngữ → V nguyên mẫu không “to”.`);
+      else lines.push(`• Thì hiện tại đơn (chủ ngữ số nhiều hoặc I/you/we/they) → V nguyên mẫu.`);
+    }
+    if (!multi && isWord(next) && !G_PREP.includes(next) && !['and', 'or', 'but', 'that', 'because', 'when', 'if'].includes(next)) {
+      lines.push(`• Theo sau là ${quote(nextRaw)}${G_DET.includes(next) ? ' (cụm danh từ)' : ''} → có thể là tân ngữ/bổ ngữ của động từ.`);
+    } else if (!multi && G_PREP.includes(next) && !(next === 'by' && anyBefore(G_BE))) lines.push(`• Kết hợp với giới từ: ${W[0]} + ${next}.`);
+  } else if (p === 'adjective') {
+    if (form === 'er' || prev === 'more' || prev === 'less') lines.push(`• So sánh hơn: ${form === 'er' ? 'adj-er' : prev + ' + adj'}${low.slice(end + 1).includes('than') ? ' + than' : ''}.`);
+    if (form === 'est' || prev === 'most' || prev === 'least') lines.push(`• So sánh nhất: ${form === 'est' ? 'the + adj-est' : 'the ' + prev + ' + adj'}.`);
+    const linkIdx = [1, 2, 3].map(k => low[at - k]).findIndex(t => G_BE.includes(t) || G_LINK.includes(t));
+    const between = linkIdx > 0 ? low.slice(at - linkIdx, at) : [];
+    if (linkIdx >= 0 && between.every(t => G_ADV.includes(t) || ['more', 'most', 'less', 'least', 'not'].includes(t))) {
+      const lv = low[at - linkIdx - 1];
+      lines.push(`• Tính từ làm vị ngữ (bổ ngữ cho chủ ngữ), đứng sau ${G_BE.includes(lv) ? 'động từ to be' : 'liên động từ'} ${quote(lv)}.`);
+    } else if (isWord(next) && !G_PREP.includes(next) && !['and', 'or', 'but', 'than', 'that', 'enough'].includes(next)) {
+      lines.push(`• Tính từ đứng trước, bổ nghĩa cho danh từ ${quote(nextRaw)}.`);
+    } else if (['find', 'finds', 'found', 'make', 'makes', 'made', 'keep', 'keeps', 'kept', 'consider', 'considered'].some(v => low.slice(Math.max(0, at - 4), at).includes(v))) {
+      lines.push(`• Cấu trúc V + tân ngữ + tính từ (make/keep/find/consider + O + adj).`);
+    }
+    const adv = G_ADV.find(t => t === prev && !['not'].includes(t));
+    if (adv) lines.push(`• Trạng từ ${quote(adv)} đứng trước, bổ nghĩa cho tính từ.`);
+    if (G_PREP.includes(next) && next !== 'than') lines.push(`• Tính từ + giới từ: ${W[0]} ${next} + danh từ/V-ing.`);
+    if (next === 'enough') lines.push(`• Cấu trúc adj + enough (+ to V): đủ … để …`);
+  } else if (p === 'noun') {
+    if (form === 's') lines.push(`• Danh từ số nhiều (thêm -s/-es).`);
+    if (form === 'poss') lines.push(`• Sở hữu cách: N's + danh từ.`);
+    const det = [1, 2].map(k => low[at - k]).find(t => G_DET.includes(t));
+    if (det) lines.push(`• Đứng sau từ hạn định ${quote(det)} → làm trung tâm của cụm danh từ.`);
+    if (G_PREP.includes(prev)) lines.push(`• Đứng sau giới từ ${quote(prev)} → làm tân ngữ của giới từ.`);
+    else if (at <= 1 || (det && at <= 2)) lines.push(`• Nằm ở đầu câu → có thể làm chủ ngữ.`);
+    else if (anyBefore(G_BE)) lines.push(`• Đứng sau động từ to be → làm bổ ngữ cho chủ ngữ.`);
+    if (next === 'of') lines.push(`• Cấu trúc N + of + danh từ.`);
+    else if (G_PREP.includes(next)) lines.push(`• Kết hợp: ${W[0]} + ${next}.`);
+  } else if (p === 'adverb') {
+    if (isWord(next) && /(ed|ing)$/.test(next) || anyBefore(G_BE) && isWord(next)) lines.push(`• Trạng từ đứng trước, bổ nghĩa cho ${quote(nextRaw)}.`);
+    else if (/^[.,!?;:]$/.test(next) || !next) lines.push(`• Trạng từ đứng cuối câu/mệnh đề, bổ nghĩa cho động từ.`);
+    else if (at === 0) lines.push(`• Trạng từ đứng đầu câu, bổ nghĩa cho cả câu.`);
+    else lines.push(`• Trạng từ bổ nghĩa cho động từ/tính từ đứng gần ${quote(nextRaw || prev)}.`);
+  } else if (multi) {
+    lines.push(`• Dùng nguyên cụm ${quote(word)}.`);
+    fills.forEach(([ph, t]) => lines.push(ph ? `• Phần ${quote(ph)} được thay bằng ${quote(t)}.` : `• Có ${quote(t)} chen giữa các thành phần của cụm.`));
+  }
+  // Đặc điểm của cả câu
+  const s = sentence.trim();
+  if (/\?$/.test(s)) lines.push('• Câu hỏi.');
+  if (low.some(t => t === 'not' || /n't$/.test(t) || t === 'never')) lines.push('• Câu phủ định (có not/never).');
+  if (low.includes('will') || low.includes("'ll")) lines.push('• Có “will” → thì tương lai đơn.');
+  if (low.some((t, i) => ['if', 'unless'].includes(t) && i < low.length - 1)) lines.push('• Có mệnh đề điều kiện (if/unless).');
+  if (lines.length === 1) lines.push('• Ghi thêm vai trò của từ trong câu, cấu trúc đi kèm, thì của động từ…');
+  return lines.join('\n');
+}
+function G_IRREG_OR_VERB() { return { ...G_IRREG, take: 1, give: 1, look: 1, put: 1, turn: 1, set: 1, carry: 1, pick: 1, figure: 1, find: 1, work: 1, bring: 1, make: 1, get: 1, go: 1, come: 1, keep: 1 }; }
 
 /* =========================================================
    ÔN TẬP NGẮT QUÃNG (Spaced Repetition – kiểu SM-2)
@@ -330,7 +543,7 @@ const accuracy = w => w.stats.reviews ? Math.round(100 * w.stats.correct / w.sta
    ========================================================= */
 const FOLDER = 'Vocab-app-folder', FNAME = 'vocab-data.json';
 const FILE_GUIDE = 'File dữ liệu VocabNote. Có thể mở và sửa bằng trình soạn thảo văn bản (Notepad, TextEdit, VS Code…), nhớ lưu dạng UTF-8. ' +
-  'Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "..."}], "tags"). ' +
+  'Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "...", "gr": "phân tích ngữ pháp"}], "tags"). ' +
   'Giữ nguyên "id" của các từ đã có. Xoá một mục trong "words" để xoá từ đó. Ứng dụng tự nhận thay đổi khi bạn lưu file.';
 
 function orderedWord(w) {
@@ -426,7 +639,7 @@ const Drive = {
     if (this.hasToken()) return this.token;
     if (!interactive) { const e = new Error('Cần đăng nhập lại'); e.code = 'auth'; throw e; }
     const cid = Sync.clientId();
-    if (!cid) throw new Error('Chưa có Google Client ID. Vào Cài đặt → Google Drive để nhập.');
+    if (!cid) throw new Error('Chưa có Google Client ID. Hãy mở file Client ID ở màn hình kết nối.');
     for (let i = 0; i < 40 && !this.gisReady(); i++) await sleep(100);
     if (!this.gisReady()) throw new Error('Không tải được thư viện đăng nhập Google. Kiểm tra kết nối mạng.');
     return new Promise((resolve, reject) => {
@@ -530,7 +743,8 @@ const Drive = {
 const Sync = {
   timer: null, busy: false, again: false, state: 'off', error: '',
   get lastSync() { return +localStorage.getItem('vn.lastSync') || 0; },
-  clientId() { return (Store.settings.clientId || '').trim(); },
+  cid: '',                    // Client ID đọc từ file, chỉ giữ trong bộ nhớ
+  clientId() { return this.cid; },
   connected() { return localStorage.getItem('vn.drive') === '1'; },
   setState(s, err = '') { this.state = s; this.error = err; renderSyncUI(); },
   schedule(delay = 2500) {
@@ -732,7 +946,7 @@ function renderListItems() {
     if (ListState.filter === 'starred' && !w.starred) return false;
     if (ListState.tag && !splitList(w.tags).includes(ListState.tag)) return false;
     if (q) {
-      const hay = [w.word, w.meaning, w.notes, w.synonyms, w.antonyms, w.tags, ...w.examples.map(e => e.en + ' ' + e.vi)].join(' ').toLowerCase();
+      const hay = [w.word, w.meaning, w.notes, w.synonyms, w.antonyms, w.tags, ...w.examples.map(e => e.en + ' ' + e.vi + ' ' + (e.gr || ''))].join(' ').toLowerCase();
       return hay.includes(q);
     }
     return true;
@@ -858,7 +1072,7 @@ function openEditor(id, preset = '') {
       <button type="submit" class="btn primary">${icon('check', 'sm')}Lưu</button>
     </div>
   </form>`;
-  w.examples.forEach(e => addExampleRow(e.en, e.vi));
+  w.examples.forEach(e => addExampleRow(e.en, e.vi, e.gr));
   if (!w.examples.length) addExampleRow();
   const fWord = $('#fWord');
   const checkDup = () => {
@@ -883,7 +1097,7 @@ function openEditor(id, preset = '') {
   if (!id || preset) setTimeout(() => (preset ? $('#fMeaning') : fWord).focus(), 50);
 }
 
-function addExampleRow(en = '', vi = '') {
+function addExampleRow(en = '', vi = '', gr = '') {
   const row = document.createElement('div');
   row.className = 'ex-row';
   row.innerHTML = `
@@ -892,9 +1106,23 @@ function addExampleRow(en = '', vi = '') {
       <button type="button" class="icon-btn speak" data-ex-speak title="Nghe câu" aria-label="Nghe câu">${icon('vol')}</button>
       <button type="button" class="icon-btn" data-ex-del title="Xoá ví dụ" aria-label="Xoá ví dụ">${icon('x')}</button>
     </div>
-    <input class="ex-vi" placeholder="Dịch nghĩa (tuỳ chọn)" value="${esc(vi)}">`;
+    <input class="ex-vi" placeholder="Dịch nghĩa (tuỳ chọn)" value="${esc(vi)}">
+    <div class="ex-gr-wrap">
+      <div class="ex-gr-head"><span>${icon('book', 'sm')}Phân tích ngữ pháp</span>
+        <button type="button" class="mini" data-ex-gr title="Tạo bản nháp phân tích từ câu ví dụ">${icon('sparkle', 'sm')}Gợi ý</button></div>
+      <textarea class="ex-gr" rows="2" placeholder="Các điểm ngữ pháp dùng với từ/cụm từ này trong câu: dạng từ, vị trí, cấu trúc đi kèm, thì…">${esc(gr)}</textarea>
+    </div>`;
   row.querySelector('[data-ex-speak]').onclick = () => TTS.speak(row.querySelector('.ex-en').value);
   row.querySelector('[data-ex-del]').onclick = () => row.remove();
+  row.querySelector('[data-ex-gr]').onclick = () => {
+    const en = row.querySelector('.ex-en').value.trim(), word = $('#fWord').value.trim();
+    if (!en || !word) { toast('Hãy nhập từ vựng và câu ví dụ trước'); (word ? row.querySelector('.ex-en') : $('#fWord')).focus(); return; }
+    const ta = row.querySelector('.ex-gr');
+    if (ta.value.trim() && !confirm('Thay phần phân tích hiện có bằng bản gợi ý?')) return;
+    ta.value = analyzeGrammar(word, $('#fPos').value, en);
+    ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px';
+    toast('Đã tạo bản nháp. Hãy đọc lại và chỉnh cho đúng.');
+  };
   $('#exList').appendChild(row);
 }
 
@@ -903,13 +1131,86 @@ async function doLookup() {
   const panel = $('#dictPanel');
   if (!word) { $('#fWord').focus(); return; }
   panel.classList.remove('hidden');
-  panel.innerHTML = `<span class="muted">Đang tra “${esc(word)}”…</span>`;
+  panel.innerHTML = `<span class="muted">Đang tra “${esc(word)}” trên vdict.com…</span>`;
+  let v;
+  try { v = await vdictLookup(word); } catch { v = { proxy: false }; }
+  if ($('#fWord')?.value.trim() !== word) return;   // người dùng đã đổi từ khác
+  if (v.proxy && v.found) { renderVdict(panel, v, word); return; }
+  if (v.proxy) {
+    panel.innerHTML = `<div class="row"><span class="muted">vdict.com không có “${esc(word)}”.</span><span class="spacer"></span><button type="button" class="icon-btn" data-dclose aria-label="Đóng">${icon('x')}</button></div>
+      <div class="small muted" style="margin-top:6px">Kiểm tra lại chính tả, hoặc tra ở các trang sau:</div>${dictLinks(word)}`;
+    panel.querySelector('[data-dclose]').onclick = () => panel.classList.add('hidden');
+    return;
+  }
+  // Không gọi được vdict.com (trang không chạy trên Netlify / dev-server.py) → dùng từ điển Anh–Anh dự phòng
+  await renderEnDict(panel, word, `<div class="dict-note">${icon('ext', 'sm')}Chưa đọc được vdict.com từ trang này (chỉ hoạt động khi trang chạy trên Netlify hoặc <code>dev-server.py</code>).
+    <a href="${vdictUrl(word)}" target="_blank" rel="noopener">Mở “${esc(word)}” trên vdict.com</a>. Bên dưới là từ điển Anh–Anh dự phòng.</div>`);
+}
+function renderVdict(panel, v, word) {
+  const senses = v.senses.slice(0, 4).map(s => ({ ...s, items: s.items.slice(0, 5) }));
+  const flat = [];
+  senses.forEach((s, si) => s.items.forEach((m, mi) => { m.key = si + '.' + mi; m.pos = s.pos; flat.push(m); }));
+  const getM = k => flat.find(m => m.key === k);
+  const meaningLine = (m, withPos) => (withPos && m.pos ? `(${POS_SHORT[m.pos] || m.pos}) ` : '') + m.main + (m.alt ? '; ' + m.alt : '');
+  const multiPos = senses.length > 1;
+  panel.innerHTML = `
+    <div class="row">
+      <h4>${esc(v.word)}</h4>${v.ipa ? `<span class="muted">${esc(v.ipa)}</span>` : ''}
+      ${speakBtn(v.word)}
+      <span class="spacer"></span>
+      <button type="button" class="btn sm primary" id="dFill">${icon('sparkle', 'sm')}Điền tự động</button>
+      <button type="button" class="icon-btn" id="dClose" aria-label="Đóng">${icon('x')}</button>
+    </div>
+    <div class="small muted" style="margin-top:4px">Nguồn: <a href="${esc(v.url)}" target="_blank" rel="noopener">vdict.com</a> (Anh–Việt). Bấm <b>+ Nghĩa</b> / <b>+ Ví dụ</b> để chèn vào ô tương ứng.</div>
+    ${senses.length ? '' : `<div class="dict-meaning">${esc(v.summary)}</div>`}
+    ${senses.map(s => `<div class="dict-meaning"><span class="pos vd">${esc(s.posVi)}</span>
+      ${s.items.map(m => `<div class="dict-def"><div class="txt"><b>${esc(m.main)}</b>${m.alt ? `<span class="muted">; ${esc(m.alt)}</span>` : ''}
+          ${m.expl ? `<div class="expl">${esc(m.expl)}</div>` : ''}
+          ${m.examples.slice(0, 2).map((e, ei) => `<div class="ex">“${esc(e.en)}”${e.vi ? ` <span class="vi">— ${esc(e.vi)}</span>` : ''}
+            <button type="button" class="mini" data-de="${m.key}.${ei}">+ Ví dụ</button></div>`).join('')}</div>
+        <div class="btns"><button type="button" class="mini" data-dm="${m.key}">+ Nghĩa</button></div></div>`).join('')}
+    </div>`).join('')}
+    ${v.phrases.length ? `<div class="dict-meaning"><span class="pos vd">Cụm từ &amp; thành ngữ</span>
+      ${v.phrases.slice(0, 6).map((p, i) => `<div class="dict-def"><div class="txt"><b>${esc(p.text)}</b>${p.label ? ` <span class="pos">${esc(p.label)}</span>` : ''}<div class="expl">${esc(p.mean)}</div></div>
+        <div class="btns"><button type="button" class="mini" data-dp="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
+    ${v.notes.length ? `<div class="dict-meaning"><span class="pos vd">Lưu ý sử dụng</span>
+      ${v.notes.map((n, i) => `<div class="dict-def"><div class="txt">${esc(n)}</div><div class="btns"><button type="button" class="mini" data-dn="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
+    ${v.synonyms.length ? `<div style="margin-top:10px"><b class="small">Đồng nghĩa:</b> ${v.synonyms.map(s => `<button type="button" class="syn" data-dsyn="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
+    ${v.antonyms.length ? `<div style="margin-top:6px"><b class="small">Trái nghĩa:</b> ${v.antonyms.map(s => `<button type="button" class="syn" data-dant="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
+    ${dictLinks(word)}`;
+  $('#dClose').onclick = () => panel.classList.add('hidden');
+  const addList = (sel, val) => { const cur = splitList($(sel).value); if (!cur.includes(val)) $(sel).value = [...cur, val].join(', '); };
+  const hasEx = () => $$('#exList .ex-en').some(t => t.value.trim());
+  panel.onclick = e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (d.dm) appendLine($('#fMeaning'), meaningLine(getM(d.dm), multiPos));
+    else if (d.de) { const [si, mi, ei] = d.de.split('.'); const ex = getM(si + '.' + mi).examples[+ei]; addExampleRow(ex.en, ex.vi); cleanEmptyExamples(); }
+    else if (d.dp) { const p = v.phrases[+d.dp]; appendLine($('#fNotes'), `${p.text}${p.label ? ` (${p.label})` : ''}: ${p.mean}`); }
+    else if (d.dn) appendLine($('#fNotes'), v.notes[+d.dn]);
+    else if (d.dsyn) addList('#fSyn', d.dsyn);
+    else if (d.dant) addList('#fAnt', d.dant);
+    else return;
+    b.disabled = true;
+  };
+  $('#dFill').onclick = () => {
+    if (!$('#fIpa').value.trim() && v.ipa) $('#fIpa').value = v.ipa;
+    if (!$('#fPos').value && senses[0]?.pos && POS.some(x => x[0] === senses[0].pos)) $('#fPos').value = senses[0].pos;
+    if (!$('#fMeaning').value.trim()) $('#fMeaning').value = senses.flatMap(s => s.items.slice(0, 3)).slice(0, 5).map(m => meaningLine(m, multiPos)).join('\n') || v.summary;
+    if (!$('#fNotes').value.trim()) $('#fNotes').value = [...v.notes, ...v.phrases.slice(0, 3).map(p => `${p.text}: ${p.mean}`)].join('\n');
+    if (!$('#fSyn').value.trim() && v.synonyms.length) $('#fSyn').value = v.synonyms.slice(0, 6).join(', ');
+    if (!$('#fAnt').value.trim() && v.antonyms.length) $('#fAnt').value = v.antonyms.slice(0, 4).join(', ');
+    if (!hasEx()) { flat.flatMap(m => m.examples).slice(0, 2).forEach(ex => addExampleRow(ex.en, ex.vi)); cleanEmptyExamples(); }
+    toast('Đã điền thông tin từ vdict.com. Hãy kiểm tra lại!', 'success');
+  };
+}
+async function renderEnDict(panel, word, note = '') {
   let d;
   try { d = await lookupWord(word); }
-  catch (e) { panel.innerHTML = `<span style="color:var(--danger)">Không tra được (kiểm tra kết nối mạng).</span>${dictLinks(word)}`; return; }
-  if (!d) { panel.innerHTML = `<span class="muted">Từ điển miễn phí không có “${esc(word)}”. Thử tra ở các trang sau:</span>${dictLinks(word)}`; return; }
+  catch (e) { panel.innerHTML = `${note}<span style="color:var(--danger)">Không tra được (kiểm tra kết nối mạng).</span>${dictLinks(word)}`; return; }
+  if (!d) { panel.innerHTML = `${note}<span class="muted">Từ điển dự phòng không có “${esc(word)}”. Thử tra ở các trang sau:</span>${dictLinks(word)}`; return; }
   const meanings = d.meanings.slice(0, 5);
-  panel.innerHTML = `
+  panel.innerHTML = `${note}
     <div class="row">
       <h4>${esc(d.word)}</h4><span class="muted">${esc(d.ipa)}</span>
       ${d.audio ? `<button type="button" class="icon-btn speak" id="dAudio" title="Nghe bản ghi âm người bản xứ">${icon('headphones')}</button>` : ''}
@@ -939,17 +1240,15 @@ async function doLookup() {
     if (!$('#fSyn').value.trim() && d.synonyms.length) $('#fSyn').value = d.synonyms.slice(0, 6).join(', ');
     if (!$('#fAnt').value.trim() && d.antonyms.length) $('#fAnt').value = d.antonyms.slice(0, 4).join(', ');
     if (!$('#fNotes').value.trim() && meanings[0]?.defs[0]) $('#fNotes').value = 'EN: ' + meanings[0].defs[0].def;
-    const hasEx = $$('#exList .ex-en').some(t => t.value.trim());
-    if (!hasEx) {
-      const exs = meanings.flatMap(m => m.defs.filter(x => x.ex).map(x => x.ex)).slice(0, 2);
-      exs.forEach(ex => addExampleRow(ex)); cleanEmptyExamples();
+    if (!$$('#exList .ex-en').some(t => t.value.trim())) {
+      meanings.flatMap(m => m.defs.filter(x => x.ex).map(x => x.ex)).slice(0, 2).forEach(ex => addExampleRow(ex)); cleanEmptyExamples();
     }
     toast('Đã điền thông tin từ từ điển. Hãy bổ sung nghĩa tiếng Việt!');
     if (!$('#fMeaning').value.trim()) $('#fMeaning').focus();
   };
 }
 function appendLine(el, text) { el.value = el.value.trim() ? el.value.trim() + '\n' + text : text; }
-function cleanEmptyExamples() { $$('#exList .ex-row').forEach(r => { if (!r.querySelector('.ex-en').value.trim() && !r.querySelector('.ex-vi').value.trim() && $$('#exList .ex-row').length > 1) r.remove(); }); }
+function cleanEmptyExamples() { $$('#exList .ex-row').forEach(r => { if (!r.querySelector('.ex-en').value.trim() && !r.querySelector('.ex-vi').value.trim() && !r.querySelector('.ex-gr').value.trim() && $$('#exList .ex-row').length > 1) r.remove(); }); }
 
 function saveEditor() {
   const w = editing;
@@ -964,7 +1263,7 @@ function saveEditor() {
     ipa: $('#fIpa').value.trim(), pos: $('#fPos').value, notes: $('#fNotes').value.trim(),
     synonyms: splitList($('#fSyn').value).join(', '), antonyms: splitList($('#fAnt').value).join(', '),
     tags: splitList($('#fTags').value).join(', '),
-    examples: $$('#exList .ex-row').map(r => ({ en: r.querySelector('.ex-en').value.trim(), vi: r.querySelector('.ex-vi').value.trim() })).filter(e => e.en)
+    examples: $$('#exList .ex-row').map(r => ({ en: r.querySelector('.ex-en').value.trim(), vi: r.querySelector('.ex-vi').value.trim(), gr: r.querySelector('.ex-gr').value.trim() })).filter(e => e.en)
   });
   const isNew = !Store.byId(w.id);
   Store.upsert(w);
@@ -1057,7 +1356,7 @@ function openDetail(id) {
   if (!dlg.open) dlg.showModal();
   if (Store.settings.autoSpeak) TTS.speak(w.word);
 }
-const exampleItem = (e, key) => `<div class="ex-item">${speakBtn(e.en, '', 'Nghe câu ví dụ')}<div style="flex:1;min-width:0"><div class="en">${esc(e.en)}</div>${e.vi ? `<div class="vi">${esc(e.vi)}</div>` : ''}${key ? recControls(key, e.en) : ''}</div></div>`;
+const exampleItem = (e, key) => `<div class="ex-item">${speakBtn(e.en, '', 'Nghe câu ví dụ')}<div style="flex:1;min-width:0"><div class="en">${esc(e.en)}</div>${e.vi ? `<div class="vi">${esc(e.vi)}</div>` : ''}${e.gr ? `<div class="gr"><b>${icon('book', 'sm')}Ngữ pháp</b><div>${esc(e.gr).replace(/\n/g, '<br>')}</div></div>` : ''}${key ? recControls(key, e.en) : ''}</div></div>`;
 
 /* =========================================================
    THU ÂM TẠM THỜI (để tự so sánh với giọng chuẩn)
@@ -1629,8 +1928,8 @@ function driveStatusHTML() {
   const cid = Sync.clientId();
   if (!Sync.connected()) {
     return `<div class="drive-box"><div class="av">${icon('cloud')}</div><div class="who"><b>Chưa kết nối</b><span class="small muted">Dữ liệu chưa được đưa lên Google Drive.</span></div>
-      <button class="btn primary" data-act="drive-connect" ${cid ? '' : 'disabled'}>${icon('cloud', 'sm')}Kết nối Google Drive</button></div>
-      ${cid ? '' : '<p class="small" style="color:var(--warn)">⚠ Cần nhập Google Client ID ở ô bên dưới trước khi kết nối.</p>'}`;
+      <button class="btn primary" data-act="drive-connect">${icon('cloud', 'sm')}Kết nối Google Drive</button></div>
+      ${cid ? '' : '<p class="small muted">Khi bấm kết nối, ứng dụng sẽ mở màn hình đọc file Client ID.</p>'}`;
   }
   const name = localStorage.getItem('vn.name') || '';
   return `<div class="drive-box"><div class="av">${esc((name || Drive.email || 'G')[0].toUpperCase())}</div>
@@ -1649,12 +1948,11 @@ function renderSettings() {
     <div id="driveStatus">${driveStatusHTML()}</div>
     <div class="set-row"><div class="t"><b>Tự động đồng bộ</b><span>Bật: tự gửi thay đổi lên Drive và lấy dữ liệu mới khi mở ứng dụng. Tắt: chỉ đồng bộ khi bạn bấm “Đồng bộ ngay”.</span></div>
       <label class="switch"><input type="checkbox" id="sAuto" ${s.autoSync ? 'checked' : ''}><span></span></label></div>
-    <div class="field" style="margin-top:14px"><label for="sCid">Google OAuth Client ID</label>
-      <div class="input-group">
-        <input id="sCid" type="password" value="${esc(s.clientId)}" placeholder="xxxxxxxx.apps.googleusercontent.com" spellcheck="false" autocomplete="off">
-        <button type="button" class="icon-btn" data-act="toggle-cid" title="Hiện / ẩn">${icon('eye')}</button>
-      </div>
-      <span class="hint">Chỉ lưu riêng trên thiết bị này (không nằm trong mã nguồn trang web). Mỗi thiết bị nhập 1 lần. Cùng Client ID + cùng tài khoản Google = dùng chung 1 file dữ liệu.</span></div>
+    <div class="field" style="margin-top:14px"><label>File Google OAuth Client ID</label>
+      <div id="cidSettings">${cidFileBox('set')}</div>
+      <span class="hint">Client ID nằm trong một file .txt trên máy bạn, không lưu trong trình duyệt hay trong mã nguồn trang web. Mở file bằng Notepad / ứng dụng ghi chú để xem, sửa.
+        ${CidFile.canSave ? 'Bạn tự chọn thư mục lưu file. Trình duyệt chỉ cho biết tên file, không hiện đường dẫn đầy đủ.' : `Trên thiết bị này, file được lưu vào thư mục <b>Tải về (Download)</b>. Mỗi lần mở ứng dụng, chọn lại file này.`}
+        Cùng Client ID + cùng tài khoản Google = dùng chung 1 file dữ liệu.</span></div>
     <details class="help">
       <summary>Cách tạo Google Client ID</summary>
       <ol class="steps">
@@ -1663,7 +1961,7 @@ function renderSettings() {
         <li>Cấu hình <b>OAuth consent screen</b> (External), thêm email người dùng vào Test users hoặc Publish.</li>
         <li>Credentials → Create credentials → <b>OAuth client ID</b> → loại <b>Web application</b>.</li>
         <li>Ô <b>Authorized JavaScript origins</b>: thêm <code>${esc(location.origin)}</code> (ô Authorized redirect URIs để trống).</li>
-        <li>Sao chép Client ID và dán vào ô trên.</li>
+        <li>Sao chép Client ID, bấm <b>Tạo file mới</b> ở trên, dán mã rồi lưu thành file.</li>
       </ol>
     </details>
   </section>
@@ -1719,10 +2017,6 @@ function renderSettings() {
     s[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); Store.saveSettings(); after?.();
   });
   bind('#sAuto', 'autoSync', v => v, () => s.autoSync && Sync.schedule(300));
-  bind('#sCid', 'clientId', v => v.trim(), () => {
-    if (s.clientId && !validCid(s.clientId)) toast('Client ID có vẻ chưa đúng định dạng …apps.googleusercontent.com', 'error');
-    const b = $('#driveStatus'); if (b) b.innerHTML = driveStatusHTML();
-  });
   bind('#sAccent', 'accent', v => v, () => { s.voiceURI = ''; Store.saveSettings(); fillVoiceSelect(); TTS.speak('Hello, welcome to VocabNote.'); });
   bind('#sVoice', 'voiceURI', v => v, () => TTS.speak('Hello, this is my voice.'));
   bind('#sAutoSpeak', 'autoSpeak');
@@ -1786,13 +2080,15 @@ function loadXLSX() {
 const XL_COLS = [
   ['word', 'Từ vựng (*)', 22], ['ipa', 'Phiên âm', 18], ['pos', 'Từ loại', 10], ['meaning', 'Nghĩa (*)', 30],
   ['notes', 'Ghi chú cách dùng', 30], ['synonyms', 'Từ đồng nghĩa', 22], ['antonyms', 'Từ trái nghĩa', 18],
-  ['ex1', 'Ví dụ 1', 40], ['vi1', 'Dịch ví dụ 1', 36], ['ex2', 'Ví dụ 2', 40], ['vi2', 'Dịch ví dụ 2', 36],
-  ['ex3', 'Ví dụ 3', 40], ['vi3', 'Dịch ví dụ 3', 36], ['tags', 'Chủ đề', 16], ['starred', 'Đánh dấu (x)', 11]
+  ['ex1', 'Ví dụ 1', 40], ['vi1', 'Dịch ví dụ 1', 36], ['gr1', 'Ngữ pháp ví dụ 1', 40],
+  ['ex2', 'Ví dụ 2', 40], ['vi2', 'Dịch ví dụ 2', 36], ['gr2', 'Ngữ pháp ví dụ 2', 40],
+  ['ex3', 'Ví dụ 3', 40], ['vi3', 'Dịch ví dụ 3', 36], ['gr3', 'Ngữ pháp ví dụ 3', 40], ['tags', 'Chủ đề', 16], ['starred', 'Đánh dấu (x)', 11]
 ];
 const XL_STATS = [['Trạng thái', 11], ['Số lần học', 10], ['Tỉ lệ đúng (%)', 12], ['Ngày thêm', 12]];
 const xlRow = w => [w.word, w.ipa, POS_SHORT[w.pos] || w.pos, w.meaning, w.notes, w.synonyms, w.antonyms,
-  w.examples[0]?.en || '', w.examples[0]?.vi || '', w.examples[1]?.en || '', w.examples[1]?.vi || '',
-  w.examples.slice(2).map(e => e.en).join(' | '), w.examples.slice(2).map(e => e.vi).join(' | '), w.tags, w.starred ? 'x' : ''];
+  w.examples[0]?.en || '', w.examples[0]?.vi || '', w.examples[0]?.gr || '', w.examples[1]?.en || '', w.examples[1]?.vi || '', w.examples[1]?.gr || '',
+  w.examples.slice(2).map(e => e.en).join(' | '), w.examples.slice(2).map(e => e.vi).join(' | ').replace(/^[\s|]+$/, ''), w.examples.slice(2).map(e => e.gr || '').join(' | ').replace(/^[\s|]+$/, ''),
+  w.tags, w.starred ? 'x' : ''];
 function xlGuideSheet(X) {
   const rows = [
     ['HƯỚNG DẪN NHẬP TỪ VỰNG VÀO VOCABNOTE'], [],
@@ -1800,7 +2096,7 @@ function xlGuideSheet(X) {
     ['2. Bắt buộc: cột "Từ vựng" và "Nghĩa". Các cột khác có thể để trống.'],
     ['3. Từ loại: n, v, adj, adv, pron, prep, conj, interj, phr v, idiom, phrase (hoặc ghi tiếng Việt: danh từ, động từ, tính từ…).'],
     ['4. Đồng nghĩa / trái nghĩa / chủ đề: nhiều mục cách nhau bằng dấu phẩy.'],
-    ['5. Có tối đa 3 câu ví dụ mỗi từ, mỗi câu kèm bản dịch (không bắt buộc).'],
+    ['5. Có tối đa 3 câu ví dụ mỗi từ. Mỗi câu có thể kèm bản dịch và phân tích ngữ pháp (không bắt buộc).'],
     ['6. Cột "Đánh dấu": gõ x để đánh dấu sao cho từ đó.'],
     ['7. Lưu file rồi vào ứng dụng: Cài đặt → Dữ liệu → Nhập từ Excel → Chọn file.'],
     ['8. Từ chưa có trong sổ sẽ được THÊM MỚI. Từ đã có (cùng cách viết) sẽ được CẬP NHẬT theo các ô có nội dung; ô trống giữ nguyên dữ liệu cũ.'],
@@ -1824,9 +2120,11 @@ async function exportTemplate() {
     const X = await loadXLSX();
     const rows = [
       ['resilient', '/rɪˈzɪliənt/', 'adj', 'kiên cường, mau phục hồi', 'resilient to/against something', 'tough, adaptable', 'fragile',
-        'Children are often more resilient than adults.', 'Trẻ em thường kiên cường hơn người lớn.', 'The economy proved resilient.', 'Nền kinh tế tỏ ra vững vàng.', '', '', 'IELTS, tính cách', 'x'],
+        'Children are often more resilient than adults.', 'Trẻ em thường kiên cường hơn người lớn.', 'Tính từ làm vị ngữ sau "are"; so sánh hơn của tính từ dài: more + adj + than.',
+        'The economy proved resilient.', 'Nền kinh tế tỏ ra vững vàng.', 'Tính từ đứng sau liên động từ "prove" (prove + adj = tỏ ra…).', '', '', '', 'IELTS, tính cách', 'x'],
       ['take something for granted', '', 'idiom', 'coi là điều hiển nhiên', '', '', 'appreciate',
-        'We often take our health for granted.', 'Chúng ta thường coi sức khỏe là điều hiển nhiên.', '', '', '', '', 'thành ngữ', '']
+        'We often take our health for granted.', 'Chúng ta thường coi sức khỏe là điều hiển nhiên.', 'Cấu trúc take + tân ngữ + for granted; hiện tại đơn, trạng từ tần suất "often" đứng trước động từ thường.',
+        '', '', '', '', '', '', 'thành ngữ', '']
     ];
     X.writeFile(xlWorkbook(X, rows, false), 'VocabNote-mau-nhap-tu-vung.xlsx');
   } catch (e) { toast(e.message, 'error'); }
@@ -1874,10 +2172,11 @@ async function importExcel(file) {
     if (!word) continue;
     const exs = [];
     for (const n of [1, 2, 3]) {
-      const ens = g('ex' + n).split('|').map(x => x.trim()), vis = g('vi' + n).split('|').map(x => x.trim());
-      ens.forEach((en, i) => { if (en) exs.push({ en, vi: vis[i] || '' }); });
+      const sp = k => g(k + n).split('|').map(x => x.trim());
+      const ens = sp('ex'), vis = sp('vi'), grs = sp('gr');
+      ens.forEach((en, i) => { if (en) exs.push({ en, vi: vis[i] || '', gr: grs[i] || '' }); });
     }
-    if (!exs.length && g('examples')) g('examples').split('|').forEach(x => { const [en, vi = ''] = x.split('::'); if (en.trim()) exs.push({ en: en.trim(), vi: vi.trim() }); });
+    if (!exs.length && g('examples')) g('examples').split('|').forEach(x => { const [en, vi = '', gr = ''] = x.split('::'); if (en.trim()) exs.push({ en: en.trim(), vi: vi.trim(), gr: gr.trim() }); });
     const fields = { ipa: g('ipa'), pos: parsePos(g('pos')), meaning: g('meaning'), notes: g('notes'),
       synonyms: splitList(g('synonyms')).join(', '), antonyms: splitList(g('antonyms')).join(', '), tags: splitList(g('tags')).join(', ') };
     const cur = Store.findByText(word);
@@ -1959,6 +2258,7 @@ document.addEventListener('click', e => {
 
   const act = t.closest('[data-act]')?.dataset.act;
   if (!act) return;
+  if (act.startsWith('cid-')) { if (t.closest('a')) e.preventDefault(); cidAction(act, t.closest('[data-act]')); return; }
   switch (act) {
     case 'add': openEditor(null); break;
     case 'add-q': openEditor(null, ListState.q.trim()); break;
@@ -1974,21 +2274,20 @@ document.addEventListener('click', e => {
     case 'retry-wrong': startSession(Study.mode, shuffle(Study.wrongIds)); break;
     case 'again': { const m = Study.mode; Study.active = false; startSession(m); break; }
     case 'write-all': Write.ids = null; Write.source = 'all'; renderWrite(); break;
-    case 'drive-connect': Sync.run(true).then(() => current === 'settings' && renderSettings()); break;
+    case 'drive-connect': if (!Sync.clientId()) showGate(); else Sync.run(true).then(() => current === 'settings' && renderSettings()); break;
     case 'drive-sync': Sync.run(true); break;
     case 'drive-wipe-local':
       if (confirm('Đăng xuất Google và XOÁ toàn bộ dữ liệu VocabNote trong trình duyệt của máy này?\nDữ liệu trên Google Drive vẫn còn nguyên.')) {
         clearTimeout(Sync.timer); Drive.disconnect();
         Object.keys(localStorage).filter(k => k.startsWith('vn.')).forEach(k => localStorage.removeItem(k));
-        location.hash = ''; location.reload();
+        IDB.del('cidFile').catch(() => {}).finally(() => { location.hash = ''; location.reload(); });
       }
       break;
     case 'xl-template': exportTemplate(); break;
     case 'xl-export': exportExcel(); break;
-    case 'toggle-cid': { const i = $('#sCid'); if (i) i.type = i.type === 'password' ? 'text' : 'password'; break; }
     case 'gate-connect': gateConnect(); break;
     case 'gate-offline': hideGate(); toast('Đang dùng dữ liệu đã tải lần trước. Bấm nút Drive ở góc trên để đồng bộ khi sẵn sàng.'); break;
-    case 'gate-change-cid': Store.settings.clientId = ''; Store.saveSettings(); showGate(); break;
+    case 'gate-push': gatePush(); break;
     case 'drive-disconnect':
       if (confirm('Ngắt kết nối Google Drive? Dữ liệu trên Drive vẫn còn nguyên. Để dùng tiếp ứng dụng bạn sẽ cần kết nối lại.')) { Drive.disconnect(); Sync.setState('off'); renderSettings(); showGate(); }
       break;
@@ -2020,7 +2319,7 @@ $('#detail').addEventListener('close', () => { if (TTS.supported) speechSynthesi
 
 $('#addBtn').addEventListener('click', () => openEditor(null));
 $('#fab').addEventListener('click', () => openEditor(null));
-$('#syncPill').addEventListener('click', () => { if (!Sync.connected()) go('settings'); else Sync.run(true); });
+$('#syncPill').addEventListener('click', () => { if (!Sync.connected() || !Sync.clientId()) showGate(); else Sync.run(true); });
 $('#installBtnSide').addEventListener('click', doInstall);
 document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
@@ -2053,45 +2352,281 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 window.addEventListener('appinstalled', () => { installPrompt = null; updateInstallUI(); toast('Đã cài VocabNote!', 'success'); });
 
 /* =========================================================
+   FILE GOOGLE OAUTH CLIENT ID
+   Client ID được lưu trong một file .txt trên máy tính / điện thoại, ở vị trí người dùng chọn.
+   Ứng dụng KHÔNG lưu Client ID trong trình duyệt: mỗi lần mở, mã được đọc từ file và chỉ giữ
+   trong bộ nhớ cho tới khi đóng trang. Trên Chrome/Edge máy tính, ứng dụng nhớ "đường dẫn" tới
+   file (quyền truy cập file) để lần sau tự đọc lại; trình duyệt khác thì chọn lại file mỗi lần mở.
+   ========================================================= */
+const IDB = {
+  db: null,
+  open() {
+    return this.db ||= new Promise((res, rej) => {
+      const r = indexedDB.open('vocabnote', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => { const q = fn(db.transaction('kv', mode).objectStore('kv')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  },
+  get(k) { return this.run('readonly', s => s.get(k)); },
+  set(k, v) { return this.run('readwrite', s => s.put(v, k)); },
+  del(k) { return this.run('readwrite', s => s.delete(k)); }
+};
+const CID_FNAME = 'vocabnote-client-id.txt';
+const CID_TYPES = [{ description: 'File Client ID (.txt)', accept: { 'text/plain': ['.txt'] } }];
+const validCid = v => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/i.test(String(v).trim());
+const maskCid = v => v ? '•'.repeat(12) + v.split('.')[0].slice(-4) + '.apps.googleusercontent.com' : '';
+function pickLocalFile(accept) {
+  return new Promise(resolve => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = accept; inp.style.display = 'none';
+    inp.onchange = () => { resolve(inp.files[0] || null); inp.remove(); };
+    inp.addEventListener('cancel', () => { resolve(null); inp.remove(); });
+    document.body.appendChild(inp); inp.click();
+  });
+}
+const CidFile = {
+  handle: null,                       // quyền truy cập file (Chrome/Edge máy tính)
+  name: localStorage.getItem('vn.cidFile') || '',
+  value: '',                          // Client ID đã đọc (chỉ trong bộ nhớ)
+  state: 'none',                      // none | need-perm | loaded | error
+  err: '',
+  legacy: '',                         // Client ID bản 1.2 còn lưu trong trình duyệt
+  canOpen: typeof window.showOpenFilePicker === 'function',
+  canSave: typeof window.showSaveFilePicker === 'function',
+  parse(text) { const m = String(text).match(/[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com/i); return m ? m[0] : ''; },
+  content(cid) {
+    return `# VocabNote – Google OAuth Client ID\n# File này chứa mã Client ID để ứng dụng VocabNote kết nối Google Drive.\n` +
+      `# Đổi mã: thay dòng cuối cùng rồi lưu lại (dạng ...apps.googleusercontent.com).\n# Không chia sẻ file này cho người khác.\n${cid.trim()}\n`;
+  },
+  setName(n) { this.name = n || ''; if (n) localStorage.setItem('vn.cidFile', n); else localStorage.removeItem('vn.cidFile'); },
+  accept(text, name) {
+    const v = this.parse(text);
+    if (!v) throw new Error(`File “${name}” không chứa Client ID hợp lệ (dạng …apps.googleusercontent.com).`);
+    this.value = v; this.setName(name); this.state = 'loaded'; this.err = '';
+    if (this.legacy) this.dropLegacy();
+    return v;
+  },
+  dropLegacy() { this.legacy = ''; delete Store.settings.clientId; Store.saveSettings(); },
+  async restore() {
+    try { this.handle = (await IDB.get('cidFile')) || null; } catch { this.handle = null; }
+    if (this.handle) { this.setName(this.handle.name); this.state = 'need-perm'; }
+  },
+  async perm(mode, interactive) {
+    const h = this.handle;
+    let p = h.queryPermission ? await h.queryPermission({ mode }) : 'granted';
+    if (p !== 'granted' && interactive && h.requestPermission) p = await h.requestPermission({ mode });
+    return p === 'granted';
+  },
+  /* Đọc lại file đã chọn trước đó. interactive=false: chỉ đọc nếu trình duyệt đã cho phép sẵn. */
+  async readSaved(interactive) {
+    if (!this.handle) return '';
+    try {
+      if (!(await this.perm('read', interactive))) { this.state = 'need-perm'; return ''; }
+      const f = await this.handle.getFile();
+      return this.accept(await f.text(), this.handle.name);
+    } catch (e) {
+      this.state = 'error';
+      this.err = e.name === 'NotFoundError' ? `Không tìm thấy file “${this.name}” (có thể đã bị xoá hoặc di chuyển). Hãy chọn lại file.` : e.message;
+      return '';
+    }
+  },
+  async pick() {
+    if (this.canOpen) {
+      let h;
+      try { [h] = await window.showOpenFilePicker({ id: 'vocabnote-cid', types: CID_TYPES }); }
+      catch (e) { if (e.name === 'AbortError') return ''; throw e; }
+      this.handle = h; await IDB.set('cidFile', h).catch(() => {});
+      const v = await this.readSaved(true);
+      if (!v && this.state === 'error') throw new Error(this.err);
+      return v;
+    }
+    const f = await pickLocalFile('.txt,text/plain');
+    if (!f) return '';
+    this.handle = null;
+    return this.accept(await f.text(), f.name);
+  },
+  async writeTo(h, text) {
+    if (!(await this.perm('readwrite', true))) throw new Error('Bạn chưa cho phép ứng dụng ghi vào file.');
+    const w = await h.createWritable(); await w.write(text); await w.close();
+  },
+  /* Tạo file mới ở vị trí người dùng chọn. Trình duyệt không hỗ trợ chọn vị trí → tải về thư mục Tải về. */
+  async create(cid) {
+    if (!validCid(cid)) throw new Error('Client ID chưa đúng. Client ID có dạng 1234567890-abc…xyz.apps.googleusercontent.com');
+    const text = this.content(cid);
+    if (this.canSave) {
+      let h;
+      try { h = await window.showSaveFilePicker({ id: 'vocabnote-cid', suggestedName: CID_FNAME, types: CID_TYPES }); }
+      catch (e) { if (e.name === 'AbortError') return ''; throw e; }
+      this.handle = h;
+      await this.writeTo(h, text);
+      await IDB.set('cidFile', h).catch(() => {});
+      this.accept(text, h.name);
+      return 'saved';
+    }
+    downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), CID_FNAME);
+    this.handle = null; this.accept(text, CID_FNAME);
+    return 'downloaded';
+  },
+  /* Sửa mã: ghi đè vào chính file đang dùng (nếu trình duyệt cho phép), nếu không thì lưu file mới. */
+  async update(cid) {
+    if (!validCid(cid)) throw new Error('Client ID chưa đúng. Client ID có dạng 1234567890-abc…xyz.apps.googleusercontent.com');
+    if (this.handle) { const text = this.content(cid); await this.writeTo(this.handle, text); this.accept(text, this.handle.name); return 'saved'; }
+    return this.create(cid);
+  },
+  /* Xoá file trên máy (nếu trình duyệt hỗ trợ) và quên file. */
+  async remove() {
+    let deleted = false;
+    if (this.handle && typeof this.handle.remove === 'function') {
+      if (await this.perm('readwrite', true)) { await this.handle.remove(); deleted = true; }
+    }
+    const name = this.name;
+    await this.forget();
+    return { deleted, name };
+  },
+  async forget() {
+    this.handle = null; this.value = ''; this.state = 'none'; this.err = ''; this.setName('');
+    if (Sync.cid) Sync.cid = '';
+    await IDB.del('cidFile').catch(() => {});
+  }
+};
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+/* Khung thao tác với file Client ID — dùng chung cho màn hình kết nối và Cài đặt */
+let cidForm = '';   // '' | 'new' | 'edit'
+function cidFileBox(where) {
+  const f = CidFile;
+  const fileLine = f.name ? `<div class="cid-file">${icon('file')}<div><b>${esc(f.name)}</b><span>${
+    f.state === 'loaded' ? 'Đã đọc mã từ file' : f.state === 'need-perm' ? 'Cần bạn cho phép đọc file' : f.state === 'error' ? 'Không đọc được file' : 'File đã chọn lần trước'}</span></div></div>` : '';
+  let body;
+  if (f.state === 'loaded') {
+    body = `${fileLine}
+      <div class="input-group"><input id="cidView-${where}" class="cid-view" type="password" readonly value="${esc(f.value)}" aria-label="Client ID (đã ẩn)">
+        <button type="button" class="icon-btn" data-act="cid-eye" data-target="cidView-${where}" title="Hiện / ẩn">${icon('eye')}</button></div>
+      ${where === 'gate' ? `<button type="button" class="btn primary w100" data-act="gate-push">${icon('arrowDown', 'sm')}Đưa mã này vào ô kết nối</button>` : ''}`;
+  } else if (f.state === 'need-perm') {
+    body = `${fileLine}
+      <p class="small muted">Trình duyệt cần bạn cho phép đọc lại file này.</p>
+      <button type="button" class="btn primary w100" data-act="cid-open">${icon('file', 'sm')}Mở file Client ID</button>`;
+  } else {
+    body = `${fileLine}
+      <p class="small muted">${f.state === 'error' ? `<span class="err">${esc(f.err)}</span><br>` : ''}Chọn file .txt chứa Client ID trên máy (ví dụ <b>${CID_FNAME}</b>). Chưa có file? Bấm <b>Tạo file mới</b>.</p>
+      <div class="cid-btns"><button type="button" class="btn primary" data-act="cid-pick">${icon('upload', 'sm')}Chọn file Client ID…</button>
+        <button type="button" class="btn" data-act="cid-new">${icon('plus', 'sm')}Tạo file mới</button></div>
+      ${f.legacy ? `<p class="small cid-legacy">Bản trước đang lưu một Client ID trong trình duyệt (…${esc(f.legacy.split('.')[0].slice(-4))}).
+        <a href="#" data-act="cid-legacy">Lưu mã này thành file</a></p>` : ''}`;
+  }
+  const links = [];
+  if (f.state !== 'none' || f.name) links.push(`<a href="#" data-act="cid-pick">Chọn file khác</a>`);
+  if (f.state === 'loaded') links.push(`<a href="#" data-act="cid-edit">Sửa mã trong file</a>`);
+  if (f.state !== 'none' || f.name) links.push(`<a href="#" data-act="cid-new">Tạo file mới</a>`);
+  if (f.handle && typeof f.handle.remove === 'function') links.push(`<a href="#" class="danger" data-act="cid-delete">Xoá file</a>`);
+  if (f.name) links.push(`<a href="#" data-act="cid-forget">Quên file này</a>`);
+  const form = cidForm ? `<div class="cid-form">
+      <label for="cidInput-${where}">${cidForm === 'edit' ? 'Client ID mới' : 'Dán Google OAuth Client ID'}</label>
+      <div class="input-group"><input id="cidInput-${where}" class="cid-input" type="password" placeholder="xxxxxxxx.apps.googleusercontent.com" spellcheck="false" autocomplete="off" value="${esc(cidForm === 'edit' ? f.value : f.legacy)}">
+        <button type="button" class="icon-btn" data-act="cid-eye" data-target="cidInput-${where}" title="Hiện / ẩn">${icon('eye')}</button></div>
+      <span class="hint">${cidForm === 'edit' && f.handle ? `Mã mới sẽ được ghi đè vào file <b>${esc(f.name)}</b>.`
+        : CidFile.canSave ? 'Bạn sẽ chọn thư mục và tên file để lưu.' : `File <b>${CID_FNAME}</b> sẽ được lưu vào thư mục <b>Tải về (Download)</b> của máy.`}</span>
+      <div class="cid-btns"><button type="button" class="btn primary" data-act="cid-save">${icon('check', 'sm')}${cidForm === 'edit' ? 'Lưu vào file' : 'Lưu thành file'}</button>
+        <button type="button" class="btn ghost" data-act="cid-cancel">Huỷ</button></div></div>` : '';
+  return `<div class="cid-box">${body}${form}${links.length && !cidForm ? `<div class="cid-links">${links.join('<span aria-hidden="true">·</span>')}</div>` : ''}</div>`;
+}
+function refreshCidUI() {
+  if (!$('#gate').classList.contains('hidden')) renderGate();
+  if (current === 'settings') { const el = $('#cidSettings'); if (el) el.innerHTML = cidFileBox('set'); const d = $('#driveStatus'); if (d) d.innerHTML = driveStatusHTML(); }
+}
+async function cidAction(act, el) {
+  const where = $('#gate').classList.contains('hidden') ? 'set' : 'gate';
+  try {
+    switch (act) {
+      case 'cid-eye': { const i = $('#' + el.dataset.target); if (i) i.type = i.type === 'password' ? 'text' : 'password'; return; }
+      case 'cid-pick': cidForm = ''; if (await CidFile.pick()) toast(`Đã đọc Client ID từ file “${CidFile.name}”`, 'success'); break;
+      case 'cid-open': await CidFile.readSaved(true); if (CidFile.state === 'loaded') toast(`Đã đọc Client ID từ file “${CidFile.name}”`, 'success'); break;
+      case 'cid-new': cidForm = 'new'; break;
+      case 'cid-legacy': cidForm = 'new'; break;
+      case 'cid-edit': cidForm = 'edit'; break;
+      case 'cid-cancel': cidForm = ''; break;
+      case 'cid-save': {
+        const v = ($('#cidInput-' + where)?.value || '').trim();
+        if (!validCid(v)) { toast('Client ID chưa đúng. Client ID có dạng 1234567890-abc…xyz.apps.googleusercontent.com', 'error'); $('#cidInput-' + where)?.focus(); return; }
+        const r = cidForm === 'edit' ? await CidFile.update(v) : await CidFile.create(v);
+        if (!r) return;
+        cidForm = '';
+        if (Sync.cid && Sync.cid !== CidFile.value) Sync.cid = CidFile.value;
+        toast(r === 'downloaded' ? `Đã lưu “${CID_FNAME}” vào thư mục Tải về. Lần sau mở ứng dụng, hãy chọn file này.` : `Đã lưu Client ID vào file “${CidFile.name}”`, 'success');
+        break;
+      }
+      case 'cid-delete': {
+        if (!confirm(`Xoá file “${CidFile.name}” khỏi máy?\nSau khi xoá, lần sau mở ứng dụng bạn cần chọn hoặc tạo file Client ID khác.`)) return;
+        const r = await CidFile.remove();
+        toast(r.deleted ? `Đã xoá file “${r.name}”` : `Trình duyệt không cho xoá trực tiếp. Hãy xoá “${r.name}” bằng trình quản lý tệp.`);
+        break;
+      }
+      case 'cid-forget':
+        if (!confirm(`Ứng dụng sẽ không tự đọc file “${CidFile.name}” nữa (file vẫn còn trên máy).`)) return;
+        await CidFile.forget(); break;
+    }
+  } catch (e) { toast(e.message || String(e), 'error'); }
+  refreshCidUI();
+}
+
+/* =========================================================
    MÀN HÌNH KẾT NỐI GOOGLE DRIVE (khi mở ứng dụng)
    ========================================================= */
-const validCid = v => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/i.test(String(v).trim());
+let gatePushed = '', gateMsg = '';
 function showGate(msg = '') {
-  const cid = Sync.clientId();
-  const back = Sync.connected() || !!Drive.email;
-  const gate = $('#gate');
-  gate.innerHTML = `<div class="gate-card card">
-    <img src="icons/icon.svg" width="64" height="64" alt="">
-    <h2>${back ? 'Chào mừng bạn trở lại!' : 'Chào mừng đến với VocabNote'}</h2>
-    <p class="muted">${back && Drive.email
-      ? `Kết nối Google Drive <b>${esc(Drive.email)}</b> để tải dữ liệu mới nhất và tiếp tục học.`
-      : `Sổ từ vựng của bạn được lưu trong <b>một file duy nhất</b> trên Google Drive của bạn (<b>${FOLDER} › ${FNAME}</b>), dùng chung cho mọi máy tính và điện thoại.`}</p>
-    ${cid ? `<div class="gate-cid">${icon('check', 'sm')}Đã lưu Client ID trên thiết bị này (…${esc(cid.split('-')[0].slice(-4))}) · <a href="#" data-act="gate-change-cid">nhập lại</a></div>`
-      : `<div class="field" style="text-align:left;margin-bottom:12px"><label for="gateCid">Google OAuth Client ID</label>
-        <input id="gateCid" type="password" placeholder="xxxxxxxx.apps.googleusercontent.com" spellcheck="false" autocomplete="off">
-        <span class="hint">Chỉ cần nhập 1 lần trên mỗi thiết bị. Được lưu riêng trên thiết bị này.</span></div>`}
-    <button class="btn primary lg w100" data-act="gate-connect">${icon('cloud')}Kết nối Google Drive</button>
-    ${back && Store.words.length ? `<button class="btn ghost w100" data-act="gate-offline">Học tạm với dữ liệu đã tải lần trước (${Store.words.length} từ)</button>` : ''}
-    <div class="gate-err" id="gateErr">${esc(msg)}</div>
-  </div>`;
-  gate.classList.remove('hidden');
+  gatePushed = ''; gateMsg = msg; cidForm = '';
+  $('#gate').classList.remove('hidden');
   document.body.classList.add('gated');
-  setTimeout(() => $('#gateCid')?.focus(), 50);
+  renderGate();
+  // Tự đọc lại file Client ID đã chọn lần trước (nếu trình duyệt đã cho phép sẵn)
+  if (CidFile.handle && CidFile.state !== 'loaded') CidFile.readSaved(false).then(renderGate);
+}
+function renderGate() {
+  const gate = $('#gate');
+  if (gate.classList.contains('hidden')) return;
+  const back = Sync.connected() || !!Drive.email;
+  gate.innerHTML = `<div class="gate-card card">
+    <img src="icons/icon.svg" width="56" height="56" alt="">
+    <h2>${back ? 'Chào mừng bạn trở lại!' : 'Chào mừng đến với VocabNote'}</h2>
+    <p class="muted">Sổ từ vựng được lưu trong <b>một file duy nhất</b> trên Google Drive của bạn, dùng chung cho mọi máy tính và điện thoại.</p>
+    <div class="gate-step">
+      <div class="gs-title"><span class="num">1</span>Mã Google OAuth Client ID</div>
+      ${cidFileBox('gate')}
+    </div>
+    <div class="gate-step ${gatePushed ? '' : 'dim'}">
+      <div class="gs-title"><span class="num">2</span>Kết nối file dữ liệu trên Google Drive</div>
+      <p class="small muted gs-path">${icon('cloud', 'sm')}Drive › ${FOLDER} › ${FNAME}${back && Drive.email ? ` · ${esc(Drive.email)}` : ''}</p>
+      <input id="gateCid" class="cid-view" type="password" readonly value="${esc(gatePushed)}" placeholder="Bấm “Đưa mã này vào ô kết nối” ở bước 1" aria-label="Client ID dùng để kết nối">
+      <button class="btn primary lg w100" data-act="gate-connect" ${gatePushed ? '' : 'disabled'}>${icon('cloud')}Kết nối &amp; tải dữ liệu</button>
+    </div>
+    ${back && Store.words.length ? `<button class="btn ghost w100" data-act="gate-offline">Học tạm với dữ liệu đã tải lần trước (${Store.words.length} từ)</button>` : ''}
+    <div class="gate-err" id="gateErr">${esc(gateMsg)}</div>
+  </div>`;
 }
 function hideGate() { $('#gate').classList.add('hidden'); document.body.classList.remove('gated'); }
+function gatePush() {
+  if (CidFile.state !== 'loaded' || !CidFile.value) return;
+  gatePushed = CidFile.value; gateMsg = '';
+  renderGate();
+  const inp = $('#gateCid'); inp.classList.add('flash-in'); $('[data-act="gate-connect"]')?.focus();
+}
 async function gateConnect() {
-  const inp = $('#gateCid');
-  if (inp) {
-    const v = inp.value.trim();
-    if (!validCid(v)) { $('#gateErr').textContent = 'Client ID chưa đúng. Client ID có dạng 1234567890-abc…xyz.apps.googleusercontent.com'; inp.focus(); return; }
-    Store.settings.clientId = v; Store.saveSettings();
-  }
+  if (!validCid(gatePushed)) { gateMsg = 'Hãy đưa mã Client ID vào ô kết nối trước.'; renderGate(); return; }
+  Sync.cid = gatePushed;
   $('#gateErr').textContent = 'Đang kết nối…';
   await Sync.run(true);
   if (Sync.state === 'ok') { hideGate(); if (current === 'settings') renderSettings(); else route(); }
-  else if (!$('#gate').classList.contains('hidden')) $('#gateErr').textContent = Sync.error || 'Chưa kết nối được. Hãy thử lại.';
+  else if (!$('#gate').classList.contains('hidden')) { gateMsg = Sync.error || 'Chưa kết nối được. Hãy thử lại.'; $('#gateErr').textContent = gateMsg; }
 }
-
 /* =========================================================
    KHỞI ĐỘNG
    ========================================================= */
@@ -2108,9 +2643,10 @@ async function gateConnect() {
   renderSyncUI();
   $('#appFoot').innerHTML = CFG.contactEmail ? `<span>Email:&nbsp;<a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a></span>` : '';
   $('#sideContact').innerHTML = $('#appFoot').innerHTML;
-  // Bắt buộc kết nối Google Drive khi mở ứng dụng
-  if (Sync.connected() && Drive.hasToken()) Sync.run(false);
-  else showGate();
+  // Client ID của bản 1.2 (lưu trong trình duyệt) → gợi ý chuyển sang file
+  if (Store.settings.clientId) CidFile.legacy = String(Store.settings.clientId).trim();
+  // Mỗi lần mở: hiện khung đọc file Client ID rồi kết nối file dữ liệu trên Google Drive
+  CidFile.restore().finally(() => showGate());
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
   }

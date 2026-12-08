@@ -1,0 +1,2 @@
+# Netlify: chuyển tiếp tra từ điển tới vdict.com (cần cho nút "Tra từ điển")
+/vdict/*  https://vdict.com/:splat  200
