@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.3)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.4)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -59,6 +59,60 @@ Mỗi câu ví dụ có 3 phần: **câu tiếng Anh**, **dịch nghĩa**, **ph�
 - Nút **✨ Gợi ý** tạo bản nháp tự động dựa trên quy tắc. Bản nháp có thể chưa chính xác, hãy đọc lại và sửa.
 - Phần phân tích hiện trong chi tiết từ, trên thẻ học và trong file Excel (cột *Ngữ pháp ví dụ 1–3*).
 
+## Học & ôn tập: 4 mức đánh giá
+Sau khi lật thẻ, bạn tự chấm xem mình nhớ từ đến đâu. Ứng dụng dựa vào đó để hẹn ngày ôn lại:
+
+| Nút | Khi nào chọn | Lần ôn tiếp theo |
+|---|---|---|
+| 😵 **Quên (1)** | Không nhớ ra, hoặc nhớ sai nghĩa | Hỏi lại ngay trong buổi học này |
+| 😓 **Khó (2)** | Nhớ ra, nhưng phải nghĩ rất lâu | Ôn lại sớm |
+| 🙂 **Nhớ (3)** | Nhớ đúng sau một chút suy nghĩ | Khoảng cách ôn tăng dần |
+| 🤩 **Dễ (4)** | Nhớ ngay lập tức, rất chắc chắn | Khoảng cách ôn tăng nhanh nhất |
+
+Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau thế nào?** để xem giải thích. Trên máy tính có thể bấm phím 1–4.
+
+## Đặt câu với từ vựng (Học → Luyện dùng từ trong câu)
+Chọn một từ trong sổ, rồi đặt câu bằng một trong 3 cách:
+- **Gõ phím**.
+- **Viết tay** trên bảng: viết xong một từ, ứng dụng tự nhận dạng chữ. Chạm vào gợi ý để thêm vào câu.
+- **Nói**: bấm micro rồi đọc câu. Chữ hiện ra trên màn hình khi bạn nói.
+
+Sau đó có thể:
+- **Đọc to** câu vừa viết.
+- **Kiểm tra ngữ pháp**: lỗi được gạch chân, kèm gợi ý sửa (bấm để sửa ngay) và phân tích ngữ pháp của từ trong câu.
+- **Lưu làm câu ví dụ** cho từ đó.
+
+## Ứng dụng đọc hiểu (Học → Luyện dùng từ trong câu)
+- **Đoạn văn từ sổ từ vựng**: chọn nhóm từ và số từ (4–10), ứng dụng tạo một đoạn văn chứa các từ cần học (tô màu). Chạm vào từ để xem nghĩa.
+  - **Đọc cả đoạn**: đọc to và tô sáng từng câu. Chạm một câu để nghe riêng câu đó.
+  - **Hiện dịch nghĩa** từng câu.
+  - **Bài tập điền từ** để tự kiểm tra.
+- **Dán văn bản của bạn**: dán một bài báo hoặc đoạn văn bất kỳ. Ứng dụng tô các từ có trong sổ của bạn và đọc to được.
+
+> Đoạn văn được ghép từ các câu ví dụ trong sổ của bạn (và câu ví dụ trên vdict.com nếu từ chưa có ví dụ), nối bằng từ nối. Đoạn văn không do AI viết, nên các câu có thể không liên quan chặt chẽ với nhau.
+
+## Trò chơi từ vựng (Học → Trò chơi)
+| Trò chơi | Phong cách | Cách chơi |
+|---|---|---|
+| 🃏 **Lật thẻ ghép đôi** | Trí nhớ, nhẹ nhàng | Lật thẻ, ghép từ tiếng Anh với nghĩa. Càng nhanh, càng ít lượt thì càng nhiều điểm. |
+| 🌧 **Mưa từ vựng** | Hành động, phản xạ | Nghĩa tiếng Việt rơi xuống. Gõ đúng từ tiếng Anh trước khi chạm đáy. Có 3 mạng, cấp độ tăng dần. |
+| 🌸 **Bông hoa từ vựng** | Đoán chữ, suy luận | Đoán từng chữ cái của từ bí ẩn. Mỗi lần đoán sai, hoa rụng một cánh. |
+
+Điểm cao nhất được lưu trên từng thiết bị.
+
+## Giới thiệu & hướng dẫn
+Bấm nút **?** ở góc trên, hoặc vào **Hướng dẫn** (menu bên trái), hoặc **Cài đặt → Giới thiệu & hướng dẫn**. Ở đó có giới thiệu, các bước bắt đầu, cách dùng từng tính năng, phím tắt và câu hỏi thường gặp.
+
+## Dịch vụ trực tuyến được dùng
+| Tính năng | Dịch vụ | Dữ liệu gửi đi |
+|---|---|---|
+| Kiểm tra ngữ pháp | LanguageTool (api.languagetool.org) | Câu bạn kiểm tra |
+| Nhận dạng chữ viết tay | Google Input Tools | Nét chữ trên bảng viết |
+| Nói thành chữ | Dịch vụ nhận dạng giọng nói của trình duyệt (Chrome dùng của Google) | Giọng nói khi bấm micro |
+| Tra từ điển | vdict.com | Từ cần tra |
+
+Các tính năng này cần có mạng. Nói thành chữ chạy tốt nhất trên Chrome và Edge; một số trình duyệt (ví dụ Firefox) không hỗ trợ. Thông báo của LanguageTool bằng tiếng Anh, có nhãn loại lỗi tiếng Việt.
+
 ## Nhập / xuất Excel
 Vào **Cài đặt → Dữ liệu**:
 - **Tải file mẫu**: file `.xlsx` có các cột Từ vựng, Phiên âm, Từ loại, Nghĩa, Ghi chú, Đồng nghĩa, Trái nghĩa, Ví dụ 1–3 kèm dịch và ngữ pháp, Chủ đề, Đánh dấu. Kèm sheet *Hướng dẫn*.
@@ -114,7 +168,8 @@ Sau đó mở http://localhost:8000. `dev-server.py` có sẵn đường chuyể
 ## Cấu trúc thư mục
 ```
 vocab-app/
-├── index.html, styles.css, app.js   giao diện và toàn bộ logic
+├── index.html, styles.css, app.js   giao diện và logic chính
+├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        email liên hệ ở chân trang (không chứa Client ID)
 ├── _redirects                       Netlify: chuyển tiếp /vdict/ → vdict.com (tra từ điển)
 ├── dev-server.py                    chạy thử trên máy, có chuyển tiếp vdict

@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -90,6 +90,10 @@ const ICONS = {
   palette: '<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/>',
   db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
   arrowDown: '<path d="M12 5v14M5 12l7 7 7-7"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
+  article: '<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  game: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5"/><path d="M12 17.5h.01"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>',
@@ -860,19 +864,21 @@ const VIEWS = {
   settings: { title: 'Cài đặt', icon: 'settings', label: 'Cài đặt', render: renderSettings }
 };
 function buildNav() {
-  const html = Object.entries(VIEWS).map(([k, v]) =>
-    `<button type="button" data-nav="${k}">${icon(v.icon)}<span>${v.label}</span>${k === 'study' ? '<span class="count hidden"></span>' : ''}</button>`).join('');
-  $('#sideNav').innerHTML = html;
-  $('#bottomNav').innerHTML = html;
+  const btn = ([k, v]) => `<button type="button" data-nav="${k}">${icon(v.icon)}<span>${v.label}</span>${k === 'study' ? '<span class="count hidden"></span>' : ''}</button>`;
+  const items = Object.entries(VIEWS).filter(([, v]) => v.nav !== false);
+  $('#sideNav').innerHTML = items.map(btn).join('');
+  $('#bottomNav').innerHTML = items.filter(([, v]) => v.nav !== 'side').map(btn).join('');
   $('#addBtn').innerHTML = icon('plus') + 'Thêm từ';
   $('#fab').innerHTML = icon('plus');
 }
 function route() {
   const v = location.hash.replace('#', '') || 'list';
   current = VIEWS[v] ? v : 'list';
-  $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === current));
+  const navKey = VIEWS[current].parent || current;
+  $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === navKey));
   $('#viewTitle').textContent = VIEWS[current].title;
-  document.body.classList.toggle('no-fab', current === 'write' || current === 'study');
+  document.body.classList.toggle('no-fab', current === 'write' || current === 'study' || !!VIEWS[current].noFab);
+  window.dispatchEvent(new CustomEvent('vn:route', { detail: current }));
   if (current !== 'write') { Write.full = false; document.body.classList.remove('write-full'); }
   if (TTS.supported) speechSynthesis.cancel();
   VIEWS[current].render();
@@ -1482,12 +1488,19 @@ function renderStudy() {
         <select id="stDir">${[['en-vi', 'Anh → Việt'], ['vi-en', 'Việt → Anh'], ['mixed', 'Trộn lẫn']].map(([v, l]) => `<option value="${v}" ${s.direction === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     </div>
     <div class="mode-grid">
-      <button class="mode" data-mode="flash"><div class="ic c1">${icon('cards')}</div><div><b>Thẻ ghi nhớ</b><span>Lật thẻ, tự đánh giá mức độ nhớ. Lịch ôn tự điều chỉnh.</span></div></button>
+      <button class="mode" data-mode="flash"><div class="ic c1">${icon('cards')}</div><div><b>Thẻ ghi nhớ</b><span>Lật thẻ rồi tự chấm: Quên, Khó, Nhớ hay Dễ. Ứng dụng tự hẹn ngày ôn lại.</span></div></button>
       <button class="mode" data-mode="quiz"><div class="ic c2">${icon('quiz')}</div><div><b>Trắc nghiệm</b><span>Chọn nghĩa đúng trong 4 đáp án.</span></div></button>
       <button class="mode" data-mode="type"><div class="ic c3">${icon('keyboard')}</div><div><b>Gõ từ</b><span>Xem nghĩa và gõ lại từ tiếng Anh cho đúng chính tả.</span></div></button>
       <button class="mode" data-mode="listen"><div class="ic c5">${icon('headphones')}</div><div><b>Nghe & chép</b><span>Nghe máy đọc rồi gõ lại từ bạn nghe được.</span></div></button>
       <button class="mode" data-mode="write"><div class="ic c4">${icon('pen')}</div><div><b>Luyện viết tay</b><span>Viết từ bằng ngón tay / bút trên màn hình.</span></div></button>
-    </div>`;
+    </div>
+    <h3 class="sec-title">Luyện dùng từ trong câu</h3>
+    <div class="mode-grid">
+      <button class="mode" data-go="sentence"><div class="ic c6">${icon('chat')}</div><div><b>Đặt câu với từ vựng</b><span>Viết tay, gõ phím hoặc nói để đặt câu. Nghe đọc lại và kiểm tra ngữ pháp.</span></div></button>
+      <button class="mode" data-go="reading"><div class="ic c7">${icon('article')}</div><div><b>Ứng dụng đọc hiểu</b><span>Đọc đoạn văn có các từ cần học, nghe đọc mẫu, làm bài điền từ.</span></div></button>
+    </div>
+    <h3 class="sec-title">Trò chơi từ vựng</h3>
+    <div class="mode-grid">${typeof gameCards === 'function' ? gameCards() : ''}</div>`;
   $('#stSource').onchange = e => { s.studySource = e.target.value; Store.saveSettings(); };
   $('#stSize').onchange = e => { s.sessionSize = +e.target.value; Store.saveSettings(); };
   $('#stDir').onchange = e => { s.direction = e.target.value; Store.saveSettings(); };
@@ -1551,18 +1564,34 @@ function flashHTML(w) {
   const extra = `<div style="margin-top:10px">${recControls('w:' + w.id, w.word)}</div>${w.notes ? `<div class="det-notes" style="text-align:left;margin-top:12px">${esc(w.notes)}</div>` : ''}
     ${w.examples.slice(0, 2).map((e, i) => exampleItem(e, `e:${w.id}:${i}`)).join('')}
     ${w.synonyms ? `<div class="small muted" style="margin-top:8px">≈ ${esc(w.synonyms)}</div>` : ''}`;
-  const prev = q => fmtInterval(nextSrs(w.srs, q).interval);
   return `<div class="card flash" id="flashCard">
       ${front}
-      ${Study.revealed ? `<div class="answer">${back}${extra}</div>` : `<div class="tap-hint">Chạm vào thẻ hoặc nhấn phím Cách để xem đáp án</div>`}
+      ${Study.revealed ? `<div class="answer">${back}${extra}</div>` : `<div class="tap-hint">Hãy cố nhớ ${dir === 'en-vi' ? 'nghĩa của từ' : 'từ tiếng Anh'} trước, rồi chạm vào thẻ (hoặc nhấn phím Cách) để xem đáp án</div>`}
     </div>
-    ${Study.revealed ? `<div class="rate-row">
-        <button class="rate r0" data-rate-q="0">Quên<small>${prev(0)}</small></button>
-        <button class="rate r1" data-rate-q="1">Khó<small>${prev(1)}</small></button>
-        <button class="rate r2" data-rate-q="2">Nhớ<small>${prev(2)}</small></button>
-        <button class="rate r3" data-rate-q="3">Dễ<small>${prev(3)}</small></button></div>
-        <div class="kbd-hint">Phím tắt: 1 Quên · 2 Khó · 3 Nhớ · 4 Dễ</div>`
+    ${Study.revealed ? rateButtons(w)
       : `<div style="margin-top:14px"><button class="btn primary lg w100" data-act="reveal">${icon('eye')}Xem đáp án</button></div>`}`;
+}
+const RATE_INFO = [
+  { q: 0, cls: 'r0', emo: '😵', name: 'Quên', desc: 'Không nhớ ra, hoặc nhớ sai' },
+  { q: 1, cls: 'r1', emo: '😓', name: 'Khó', desc: 'Nhớ ra, nhưng phải nghĩ rất lâu' },
+  { q: 2, cls: 'r2', emo: '🙂', name: 'Nhớ', desc: 'Nhớ đúng sau một chút suy nghĩ' },
+  { q: 3, cls: 'r3', emo: '🤩', name: 'Dễ', desc: 'Nhớ ngay lập tức, rất chắc chắn' }
+];
+const rateWhen = (w, q) => q === 0 ? 'Hỏi lại ngay trong buổi này' : 'Ôn lại sau ' + fmtInterval(nextSrs(w.srs, q).interval);
+function rateButtons(w) {
+  return `<div class="rate-ask"><b>Bạn nhớ từ này đến mức nào?</b>
+      <span>So với đáp án, hãy tự chấm thật lòng. Ứng dụng sẽ dựa vào đó để hẹn ngày ôn lại.</span>
+      <button type="button" class="link-btn" data-act="rate-info">${Study.rateInfo ? 'Ẩn giải thích' : 'Bốn mức này khác nhau thế nào?'}</button></div>
+    ${Study.rateInfo ? `<div class="rate-explain">
+      <p>VocabNote dùng phương pháp <b>ôn tập ngắt quãng</b>: từ nào bạn nhớ tốt thì lâu mới hỏi lại, từ nào còn khó thì hỏi lại sớm. Nhờ vậy bạn dành thời gian cho đúng những từ cần ôn.</p>
+      <ul><li><b class="t0">😵 Quên</b>: từ được đưa lại cuối buổi học hôm nay và bắt đầu học lại từ đầu.</li>
+        <li><b class="t1">😓 Khó</b>: hẹn ôn lại sớm; khoảng cách giữa các lần ôn tăng chậm.</li>
+        <li><b class="t2">🙂 Nhớ</b>: hẹn ôn lại theo nhịp bình thường. Đây là lựa chọn thường dùng nhất.</li>
+        <li><b class="t3">🤩 Dễ</b>: khoảng cách tăng nhanh. Chỉ chọn khi bạn nhớ ngay và rất chắc chắn.</li></ul>
+      <p class="muted">Dòng chữ nhỏ dưới mỗi nút cho biết khi nào từ này sẽ quay lại nếu bạn chọn nút đó.</p></div>` : ''}
+    <div class="rate-row">${RATE_INFO.map(r => `<button class="rate ${r.cls}" data-rate-q="${r.q}" aria-label="${r.name}: ${r.desc}. ${rateWhen(w, r.q)}">
+      <span class="emo" aria-hidden="true">${r.emo}</span><b>${r.name}</b><span class="rd">${r.desc}</span><small>${rateWhen(w, r.q)}</small><kbd>${r.q + 1}</kbd></button>`).join('')}</div>
+    <div class="kbd-hint">Phím tắt: 1 Quên · 2 Khó · 3 Nhớ · 4 Dễ</div>`;
 }
 function revealCard() {
   if (Study.revealed) return;
@@ -1967,6 +1996,12 @@ function renderSettings() {
   </section>
 
   <section class="card set-sec">
+    <h3>${icon('help')}Giới thiệu &amp; hướng dẫn</h3>
+    <div class="set-row"><div class="t"><b>Hướng dẫn sử dụng VocabNote</b><span>Giới thiệu các tính năng, cách kết nối Google Drive, cách học và ôn tập hiệu quả.</span></div>
+      <button class="btn" data-go="help">${icon('help', 'sm')}Mở hướng dẫn</button></div>
+  </section>
+
+  <section class="card set-sec">
     <h3>${icon('vol')}Phát âm</h3>
     <div class="set-row"><div class="t"><b>Giọng đọc</b><span>Anh–Mỹ hoặc Anh–Anh</span></div>
       <select class="input" id="sAccent"><option value="en-US" ${s.accent === 'en-US' ? 'selected' : ''}>🇺🇸 Anh – Mỹ</option><option value="en-GB" ${s.accent === 'en-GB' ? 'selected' : ''}>🇬🇧 Anh – Anh</option><option value="en-AU" ${s.accent === 'en-AU' ? 'selected' : ''}>🇦🇺 Anh – Úc</option></select></div>
@@ -2288,6 +2323,7 @@ document.addEventListener('click', e => {
     case 'gate-connect': gateConnect(); break;
     case 'gate-offline': hideGate(); toast('Đang dùng dữ liệu đã tải lần trước. Bấm nút Drive ở góc trên để đồng bộ khi sẵn sàng.'); break;
     case 'gate-push': gatePush(); break;
+    case 'rate-info': Study.rateInfo = !Study.rateInfo; renderSession(); break;
     case 'drive-disconnect':
       if (confirm('Ngắt kết nối Google Drive? Dữ liệu trên Drive vẫn còn nguyên. Để dùng tiếp ứng dụng bạn sẽ cần kết nối lại.')) { Drive.disconnect(); Sync.setState('off'); renderSettings(); showGate(); }
       break;
@@ -2323,6 +2359,7 @@ $('#syncPill').addEventListener('click', () => { if (!Sync.connected() || !Sync.
 $('#installBtnSide').addEventListener('click', doInstall);
 document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
+  if (VIEWS[current]?.ownKeys) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   if (current === 'study' && Study.active && !Study.finished) {
     if (Study.mode === 'flash' && !typing) {
@@ -2610,6 +2647,7 @@ function renderGate() {
     </div>
     ${back && Store.words.length ? `<button class="btn ghost w100" data-act="gate-offline">Học tạm với dữ liệu đã tải lần trước (${Store.words.length} từ)</button>` : ''}
     <div class="gate-err" id="gateErr">${esc(gateMsg)}</div>
+    <button type="button" class="link-btn" data-help-dlg>${icon('help', 'sm')}Giới thiệu &amp; hướng dẫn sử dụng</button>
   </div>`;
 }
 function hideGate() { $('#gate').classList.add('hidden'); document.body.classList.remove('gated'); }
@@ -2630,7 +2668,7 @@ async function gateConnect() {
 /* =========================================================
    KHỞI ĐỘNG
    ========================================================= */
-(function init() {
+function init() {
   Store.load();
   applyTheme();
   buildNav();
@@ -2650,4 +2688,6 @@ async function gateConnect() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
   }
-})();
+}
+// Chạy sau khi mọi file script (app.js, learn.js) đã nạp xong
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
