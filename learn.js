@@ -2,7 +2,7 @@
    VocabNote – Luyện tập nâng cao
    · Đặt câu với từ vựng (gõ phím / viết tay / nói) + đọc to + kiểm tra ngữ pháp
    · Ứng dụng đọc hiểu (đoạn văn chứa từ cần học + đọc mẫu + bài điền từ)
-   · 3 trò chơi: Lật thẻ ghép đôi · Mưa từ vựng · Bông hoa từ vựng
+   · 5 trò chơi: Lật thẻ ghép đôi · Mưa từ vựng · Bông hoa từ vựng · Nghe & chọn nghĩa · Xếp câu
    · Giới thiệu & hướng dẫn sử dụng
    File này dùng các hàm chung trong app.js (Store, TTS, icon, esc, toast…).
    ========================================================= */
@@ -101,7 +101,7 @@ function renderSentence() {
         </div>
       </div>
       <div class="st-mean">${esc(w.meaning).replace(/\n/g, '<br>')}</div>
-      <p class="st-task">${icon('chat', 'sm')}Hãy đặt một câu tiếng Anh có dùng từ <b>“${esc(w.word)}”</b>.</p>
+      <p class="st-task">${icon('chat', 'sm')}<span>Hãy đặt một câu tiếng Anh có dùng từ <b>“${esc(w.word)}”</b>.</span></p>
       ${w.examples.length ? `<button type="button" class="link-btn" data-l="s-hint">${Sent.hint ? 'Ẩn câu mẫu' : 'Xem câu mẫu để tham khảo'}</button>
         ${Sent.hint ? `<div class="st-hint">${w.examples.slice(0, 2).map(e => `<div>${speakBtn(e.en)}<span>${esc(e.en)}${e.vi ? `<em> — ${esc(e.vi)}</em>` : ''}</span></div>`).join('')}</div>` : ''}` : ''}
     </section>
@@ -125,23 +125,24 @@ function renderSentence() {
   if (Sent.mode === 'type') setTimeout(() => $('#sText')?.focus({ preventScroll: true }), 50);
 }
 function sentPaneHTML() {
-  if (Sent.mode === 'type') return `<p class="pane-tip">${icon('keyboard', 'sm')}Gõ câu vào ô <b>Câu của bạn</b> bên dưới.</p>`;
-  if (Sent.mode === 'hand') return `<div class="hand-box"><canvas id="hwPad" aria-label="Bảng viết tay"></canvas><div class="hw-ph" id="hwPh">Viết một từ hoặc một cụm từ tiếng Anh vào đây</div></div>
+  if (Sent.mode === 'type') return `<p class="pane-tip">${icon('keyboard', 'sm')}<span>Gõ câu vào ô <b>Câu của bạn</b> bên dưới.</span></p>`;
+  if (Sent.mode === 'hand') return `<div class="hand-box ${Sent.bigPad ? 'big' : ''}"><canvas id="hwPad" aria-label="Bảng viết tay"></canvas><div class="hw-ph" id="hwPh">Viết một từ hoặc một cụm từ tiếng Anh vào đây</div></div>
     <div class="hw-tools">
       <button type="button" class="btn sm ghost" data-l="hw-undo">${icon('undo', 'sm')}Hoàn tác</button>
       <button type="button" class="btn sm ghost" data-l="hw-clear">${icon('eraser', 'sm')}Xoá bảng</button>
+      <button type="button" class="btn sm ghost" data-l="hw-size" aria-pressed="${!!Sent.bigPad}">${icon(Sent.bigPad ? 'shrink' : 'expand', 'sm')}${Sent.bigPad ? 'Thu nhỏ bảng' : 'Phóng to bảng'}</button>
       <span class="spacer"></span>
       <button type="button" class="btn sm primary" data-l="hw-rec">${icon('sparkle', 'sm')}Nhận dạng chữ</button>
     </div>
     <div id="hwCands" class="hw-cands" aria-live="polite"></div>
-    <p class="pane-tip small">Viết từng phần của câu. Sau khi nhấc tay, ứng dụng tự nhận dạng; chạm vào chữ đúng để <b>nối vào câu</b> bên dưới. Nét viết được gửi tới dịch vụ nhận dạng chữ viết tay của Google nên cần mạng.</p>`;
-  if (!SR) return `<p class="pane-tip warn">${icon('mic', 'sm')}Trình duyệt này chưa hỗ trợ chuyển giọng nói thành chữ. Hãy dùng <b>Chrome</b> hoặc <b>Edge</b> (máy tính, Android), hoặc <b>Safari</b> trên iPhone.</p>`;
+    <p class="pane-tip small"><span>Viết từng phần của câu. Sau khi nhấc tay, ứng dụng tự nhận dạng; chạm vào chữ đúng để <b>nối vào câu</b> bên dưới. Nét viết được gửi tới dịch vụ nhận dạng chữ viết tay của Google nên cần mạng.</span></p>`;
+  if (!SR) return `<p class="pane-tip warn">${icon('mic', 'sm')}<span>Trình duyệt này chưa hỗ trợ chuyển giọng nói thành chữ. Hãy dùng <b>Chrome</b> hoặc <b>Edge</b> (máy tính, Android), hoặc <b>Safari</b> trên iPhone.</span></p>`;
   return `<div class="voice-box">
       <button type="button" class="mic-big ${Sent.listening ? 'on' : ''}" data-l="v-toggle" aria-pressed="${Sent.listening}">${icon(Sent.listening ? 'stop' : 'mic', 'lg')}</button>
       <div class="v-txt"><b>${Sent.listening ? 'Đang nghe… nói xong bấm để dừng' : 'Bấm vào micro rồi nói câu tiếng Anh'}</b>
         <div id="vLive" class="v-live">${Sent.listening ? '…' : ''}</div></div>
     </div>
-    <p class="pane-tip small">Giọng nói được trình duyệt chuyển thành chữ (dịch vụ của Google/Apple, cần mạng). Chữ nhận được sẽ hiện trong ô <b>Câu của bạn</b>, bạn có thể sửa lại.</p>`;
+    <p class="pane-tip small"><span>Giọng nói được trình duyệt chuyển thành chữ (dịch vụ của Google/Apple, cần mạng). Chữ nhận được sẽ hiện trong ô <b>Câu của bạn</b>, bạn có thể sửa lại.</span></p>`;
 }
 function setSentText(t) { Sent.text = t; const ta = $('#sText'); if (ta) ta.value = t; if (Sent.result) { Sent.result = null; $('#sentResult').innerHTML = ''; } }
 function appendSentence(t) { t = String(t || '').trim(); if (!t) return; const cur = ($('#sText')?.value ?? Sent.text).trim(); setSentText(cur ? cur + ' ' + t : capFirst(t)); }
@@ -253,6 +254,62 @@ function localChecks(w, text) {
   ];
 }
 const LT_TYPE = { grammar: 'Ngữ pháp', misspelling: 'Chính tả', typographical: 'Dấu câu', style: 'Văn phong', duplication: 'Lặp từ', whitespace: 'Khoảng trắng', 'locale-violation': 'Kiểu Anh/Mỹ', inconsistency: 'Không nhất quán' };
+/* Thông báo của LanguageTool là tiếng Anh → dịch sang tiếng Việt theo mã quy tắc (rule id), rồi theo nhóm lỗi */
+const LT_RULES_VI = [
+  [/^UPPERCASE_SENTENCE_START/, 'Câu phải bắt đầu bằng chữ cái viết hoa.'],
+  [/^I_LOWERCASE/, 'Đại từ “I” (tôi) luôn viết hoa, ở bất kỳ vị trí nào trong câu.'],
+  [/^(MORFOLOGIK_RULE|HUNSPELL)/, 'Từ này có thể bị viết sai chính tả (không có trong từ điển).'],
+  [/^EN_A_VS_AN/, 'Dùng “an” trước từ bắt đầu bằng nguyên âm (theo cách đọc: an apple, an hour), dùng “a” trước phụ âm (a book, a university).'],
+  [/^(PERS_PRONOUN_AGREEMENT|HE_VERB_AGR|NON3PRS_VERB|SINGULAR_NOUN_VERB_AGREEMENT|PLURAL_VERB_AFTER_THIS|THIS_NNS_VB|SUBJECT_VERB_AGREEMENT|AGREEMENT_SENT_START|BASE_FORM|DOES_NP_VBZ|SINGULAR_AGREEMENT|PRP_VBZ|NNS_VBZ|NN_VBP|COLLECTIVE_NOUN_VERB_AGREEMENT)/,
+    'Động từ chưa hợp với chủ ngữ. Chủ ngữ số ít (he, she, it, một người/vật) đi với động từ số ít (is, has, goes…); chủ ngữ I/you/we/they hoặc số nhiều đi với are/have/go…'],
+  [/^(MD_BASEFORM|MD_VBD|MD_PRP|MODAL_OF|CAN_VBZ|MD_JJ)/, 'Sau động từ khuyết thiếu (can, could, will, would, should, must, may, might) phải dùng động từ nguyên mẫu không “to” (ví dụ: can go, không viết can goes / can to go).'],
+  [/^(HAVE_PART_AGREEMENT|BEEN_PART_AGREEMENT|HAS_PART|PRP_PAST_PART|PAST_PARTICIPLE|AUXILIARY_DO_WITH_INCORRECT_VERB_FORM|DID_BASEFORM|DOES_BASEFORM|DO_VBZ|DID_PAST|BE_VBP|WAS_VBD|IS_VBZ)/,
+    'Dạng động từ chưa đúng: sau have/has/had dùng quá khứ phân từ (V3: gone, seen, written); sau do/does/did dùng động từ nguyên mẫu; câu bị động dùng be + V3.'],
+  [/^(THIS_NNS|DT_NNS|THESE_NNS|THOSE_NNS|EN_DT_NNS|DT_PRP|A_NNS|A_PLURAL|CD_NN|NUMBER_NN|NUM_NN|DT_JJ_NO_NOUN|EVERY_NNS|EACH_NNS|ONE_NNS)/,
+    'Số ít / số nhiều của danh từ chưa khớp: “a/an, this, that, every, each, one” + danh từ số ít; “these, those, many”, số lớn hơn 1 + danh từ số nhiều.'],
+  [/^(MUCH_COUNTABLE|MANY_UNCOUNTABLE|MANY_NN_U|FEWER_LESS|LESS_COMPARATIVE|A_LOT_OF|AMOUNT_OF)/, '“many / few / fewer / number of” dùng với danh từ đếm được; “much / little / less / amount of” dùng với danh từ không đếm được.'],
+  [/^(MOST_COMPARATIVE|MORE_COMPARATIVE|MOST_SUPERLATIVE|COMPARATIVE|THAN_|SUPERLATIVE|MORE_ER|MOST_EST|AS_ADJ_AS)/, 'So sánh chưa đúng: tính từ ngắn thêm -er/-est (taller, the tallest), tính từ dài dùng more/most (more beautiful); không dùng cả hai (more taller).'],
+  [/^(ENGLISH_WORD_REPEAT|WORD_REPEAT|DOUBLE_WORD|REPEATED)/, 'Một từ bị lặp lại hai lần liên tiếp. Hãy bỏ bớt một từ.'],
+  [/^(WHITESPACE_RULE|COMMA_PARENTHESIS_WHITESPACE|CONSECUTIVE_SPACES|SPACE_BEFORE|DOUBLE_SPACE)/, 'Khoảng trắng chưa đúng: không đặt dấu cách trước dấu chấm, dấu phẩy, dấu hỏi; giữa hai từ chỉ dùng một dấu cách.'],
+  [/^(DOUBLE_PUNCTUATION|PUNCTUATION_PARAGRAPH_END|EN_UNPAIRED|UNPAIRED|DOUBLE_COMMA|MULTIPLE_PUNCTUATION)/, 'Dấu câu chưa đúng: bị lặp, bị thiếu, hoặc ngoặc / ngoặc kép chưa được đóng.'],
+  [/^(IT_IS|ITS_IT_IS|IT_S_ITS|YOUR_YOU_RE|YOUR_YOURE|YOU_RE_YOUR|THEIR_THEYRE|THEY_RE_THEIR|THERE_THEIR|THEIR_IS|WHOSE_WHO_S|TO_TOO|THEN_THAN|THAN_THEN|LOOSE_LOSE|AFFECT_EFFECT|ACCEPT_EXCEPT)/,
+    'Có thể bạn nhầm giữa hai từ viết hoặc đọc gần giống nhau (it’s/its, your/you’re, their/there/they’re, then/than, to/too…).'],
+  [/^(EN_CONTRACTION_SPELLING|APOSTROPHE|CONTRACTION|DONT_DO_NOT|IM_I_AM)/, 'Dạng viết tắt thiếu dấu nháy ’ (ví dụ: isn’t, don’t, I’m, can’t).'],
+  [/^(BE_INTEREST_IN|ED_ING|ING_ED|BORED_BORING|INTERESTED_INTERESTING|EXCITED_EXCITING|BORING_BORED)/, 'Nhầm tính từ đuôi -ed và -ing: -ed nói cảm xúc của người (I am interested, bored); -ing nói tính chất của sự vật (The film is interesting, boring).'],
+  [/^(PRP_VBG|IT_VBZ|PRP_VB\b|PRP_JJ|SENTENCE_FRAGMENT|MISSING_VERB|BE_VBG_NN|NN_NOT_JJ|PRP_RB_NO_VB|NO_VERB)/, 'Câu có thể thiếu động từ hoặc động từ chia sai dạng. Một câu tiếng Anh đầy đủ cần có chủ ngữ + động từ đã chia.'],
+  [/^(EN_COMPOUNDS|COMPOUND|HYPHEN|NOUN_HYPHEN)/, 'Từ ghép này nên viết liền, viết tách hoặc có dấu gạch nối (-) theo dạng chuẩn.'],
+  [/^(MISSING_COMMA|COMMA_|NO_COMMA|SENT_START_CONJUNCTIVE_LINKING_ADVERB_COMMA|INTRODUCTORY)/, 'Nên thêm (hoặc bỏ) dấu phẩy ở chỗ này cho đúng ngữ pháp.'],
+  [/^(EN_SPECIFIC_CASE|PROPER_NOUN|EN_UPPER|DAY_OF_WEEK|MONTH|LANGUAGE|NATIONALITY|CAPITALIZATION)/, 'Tên riêng, tên thứ, tháng, ngôn ngữ, quốc tịch… trong tiếng Anh phải viết hoa chữ cái đầu.'],
+  [/^(EN_GB_SIMPLE_REPLACE|EN_US_SIMPLE_REPLACE|AMERICAN|BRITISH|MORFOLOGIK_RULE_EN_GB|LOCALE)/, 'Cách viết này thuộc kiểu Anh-Anh / Anh-Mỹ khác với giọng bạn chọn trong Cài đặt (ví dụ: colour – color).'],
+  [/^(ADJECTIVE_ADVERB|ADVERB_|JJ_RB|RB_JJ|ADJ_ADV|ADV_ADJ|VERB_NOUN_CONFUSION|NOUN_VERB_CONFUSION|PRP_NN|NN_VB)/, 'Có thể bạn dùng nhầm loại từ: danh từ ↔ động từ, hoặc tính từ ↔ trạng từ (ví dụ: run quick → run quickly).'],
+  [/^(EN_ARTICLE|MISSING_ARTICLE|ARTICLE|THE_SUPERLATIVE|A_UNCOUNTABLE|DT_DT|THE_THE)/, 'Mạo từ (a, an, the) có thể bị thiếu, bị thừa hoặc dùng chưa đúng.'],
+  [/^(DEPEND_ON|INTERESTED_IN|ARRIVE_IN|LISTEN_TO|PREPOSITION|IN_ON|AT_IN|ON_IN|IN_AT|TO_ON|MARRIED_WITH|DISCUSS_ABOUT|EMPHASIZE_ON)/, 'Giới từ đi kèm chưa đúng (ví dụ: depend on, interested in, listen to; “discuss” không đi với “about”).'],
+  [/^(GONNA|WANNA|GOTTA|INFORMAL|SLANG)/, 'Đây là cách nói thân mật / văn nói. Khi viết trang trọng nên dùng dạng đầy đủ (going to, want to…).'],
+  [/^(TOO_LONG_SENTENCE|SENTENCE_LENGTH)/, 'Câu khá dài, có thể tách thành hai câu ngắn để dễ đọc hơn.'],
+  [/^(PASSIVE_VOICE|PASSIVE)/, 'Câu đang dùng thể bị động; thể chủ động thường rõ ràng hơn.'],
+  [/^(TIME_|PAST_TIME|YESTERDAY|PRESENT_PERFECT_FOR_PAST|AGO_)/, 'Thì của động từ có thể chưa hợp với trạng từ thời gian (ví dụ: “yesterday, ago, last…” dùng với thì quá khứ đơn, không dùng hiện tại hoàn thành).']
+];
+const LT_CAT_VI = {
+  TYPOS: 'Có thể bạn viết sai chính tả.', GRAMMAR: 'Có lỗi ngữ pháp ở đây.', PUNCTUATION: 'Dấu câu chưa đúng.',
+  CASING: 'Chữ hoa / chữ thường chưa đúng.', TYPOGRAPHY: 'Cách trình bày (khoảng trắng, dấu câu) chưa đúng.',
+  STYLE: 'Câu không sai, nhưng cách diễn đạt có thể chưa tự nhiên.', REDUNDANCY: 'Có từ thừa, có thể lược bớt cho gọn.',
+  CONFUSED_WORDS: 'Có thể bạn dùng nhầm từ này với một từ có cách viết hoặc cách đọc gần giống.',
+  COLLOCATIONS: 'Cách kết hợp từ này chưa tự nhiên trong tiếng Anh.', SEMANTICS: 'Câu có thể chưa hợp lý về nghĩa (ngày tháng, logic…).',
+  PLAIN_ENGLISH: 'Có cách diễn đạt đơn giản, dễ hiểu hơn.', NONSTANDARD_PHRASES: 'Cụm từ này không phải cách nói chuẩn.',
+  COMPOUNDING: 'Từ ghép nên viết liền, tách hoặc có gạch nối.', REPETITIONS: 'Có từ bị lặp lại.', REPETITIONS_STYLE: 'Một từ được dùng lặp lại nhiều lần, có thể thay bằng từ khác.',
+  AMERICAN_ENGLISH_STYLE: 'Cách viết kiểu Anh-Mỹ.', BRITISH_ENGLISH: 'Cách viết kiểu Anh-Anh.', MISC: 'Có điểm cần xem lại ở đây.'
+};
+function ltVi(m, text) {
+  const id = m.rule?.id || '', cat = m.rule?.category?.id || '';
+  const bad = text.slice(m.offset, m.offset + m.length);
+  let msg = (LT_RULES_VI.find(([re]) => re.test(id)) || [])[1];
+  if (!msg && /^(Did you mean|Possible spelling)/i.test(m.message || '') && m.rule?.issueType === 'misspelling') msg = LT_CAT_VI.TYPOS;
+  if (!msg) msg = LT_CAT_VI[cat] || ({ grammar: LT_CAT_VI.GRAMMAR, misspelling: LT_CAT_VI.TYPOS, typographical: LT_CAT_VI.TYPOGRAPHY, style: LT_CAT_VI.STYLE, duplication: LT_CAT_VI.REPETITIONS, whitespace: LT_CAT_VI.TYPOGRAPHY })[m.rule?.issueType] || LT_CAT_VI.MISC;
+  const r = (m.replacements || []).map(x => x.value).filter(v => v !== undefined).slice(0, 3);
+  let sug = '';
+  if (r.length && bad.trim()) sug = r[0] === '' ? `Gợi ý: bỏ “${bad}”.` : `Gợi ý: sửa “${bad}” thành ${r.map(v => `“${v}”`).join(' hoặc ')}.`;
+  return { msg, sug };
+}
 async function sentCheck() {
   const w = sentWord(); if (!w) return;
   const text = ($('#sText')?.value || '').trim();
@@ -285,7 +342,7 @@ function sentResultHTML(w) {
     let out = '', pos = 0;
     [...lt].sort((a, b) => a.offset - b.offset).forEach((m, i) => {
       if (m.offset < pos) return;
-      out += esc(R.text.slice(pos, m.offset)) + `<mark class="err-mark t-${esc(m.rule?.issueType || 'other')}" title="${esc(m.message)}">${esc(R.text.slice(m.offset, m.offset + m.length)) || '␣'}</mark>`;
+      out += esc(R.text.slice(pos, m.offset)) + `<mark class="err-mark t-${esc(m.rule?.issueType || 'other')}" title="${esc(ltVi(m, R.text).msg)}">${esc(R.text.slice(m.offset, m.offset + m.length)) || '␣'}</mark>`;
       pos = m.offset + m.length;
     });
     marked = out + esc(R.text.slice(pos));
@@ -302,11 +359,12 @@ function sentResultHTML(w) {
       : lt.map((m, i) => `<div class="issue">
           <div><span class="itag t-${esc(m.rule?.issueType || 'other')}">${esc(LT_TYPE[m.rule?.issueType] || 'Lưu ý')}</span>
             <b>“${esc(R.text.slice(m.offset, m.offset + m.length))}”</b></div>
-          <div class="msg">${esc(m.message)}</div>
+          ${(v => `<div class="msg">${esc(v.msg)}</div>${v.sug ? `<div class="sug">${esc(v.sug)}</div>` : ''}`)(ltVi(m, R.text))}
+          <details class="orig"><summary>Thông báo gốc (tiếng Anh)</summary>${esc(m.message)}</details>
           ${m.replacements?.length ? `<div class="fixes"><span class="small muted">Sửa thành:</span>${m.replacements.slice(0, 4).map((r, j) => `<button type="button" class="cand" data-l="s-fix" data-i="${i}" data-j="${j}">${esc(r.value) || '(bỏ)'}</button>`).join('')}</div>` : ''}
         </div>`).join('')}
     <details class="sr-ana"><summary>Phân tích cách dùng “${esc(w.word)}” trong câu</summary><div>${esc(R.analysis).replace(/\n/g, '<br>')}</div></details>
-    <p class="tiny muted">Kiểm tra ngữ pháp bởi LanguageTool (thông báo bằng tiếng Anh). Công cụ tự động có thể bỏ sót lỗi hoặc báo nhầm, hãy dùng như gợi ý.</p>
+    <p class="tiny muted">Kiểm tra ngữ pháp bởi LanguageTool; lời giải thích được dịch sang tiếng Việt theo loại lỗi. Công cụ tự động có thể bỏ sót lỗi hoặc báo nhầm, hãy dùng như gợi ý.</p>
   </div>`;
 }
 function sentSave() {
@@ -486,7 +544,11 @@ const GAME_DEF = {
   rain: { name: 'Mưa từ vựng', style: 'Phản xạ · Tốc độ', icon: 'keyboard', c: 'c3', min: 3,
     desc: 'Nghĩa tiếng Việt rơi từ trên xuống. Gõ đúng từ tiếng Anh trước khi nó chạm đất. Bạn có 3 mạng.' },
   guess: { name: 'Bông hoa từ vựng', style: 'Suy luận · Đoán chữ', icon: 'sparkle', c: 'c5', min: 1,
-    desc: 'Nhìn nghĩa, đoán từng chữ cái của từ bí ẩn. Mỗi lần đoán sai, bông hoa rụng một cánh.' }
+    desc: 'Nhìn nghĩa, đoán từng chữ cái của từ bí ẩn. Mỗi lần đoán sai, bông hoa rụng một cánh.' },
+  listen: { name: 'Nghe & chọn nghĩa', style: 'Nghe · Âm thanh', icon: 'headphones', c: 'c6', min: 4,
+    desc: 'Không nhìn chữ, chỉ nghe máy đọc một từ tiếng Anh rồi chọn nghĩa đúng trong 4 đáp án. Đúng ngay lần nghe đầu được thưởng thêm điểm.' },
+  order: { name: 'Xếp câu', style: 'Xây dựng · Ngữ pháp', icon: 'article', c: 'c7', min: 1,
+    desc: 'Các chữ trong một câu ví dụ bị xáo trộn. Chạm vào từng mảnh theo đúng thứ tự để ghép lại câu hoàn chỉnh.' }
 };
 const Games = { cur: null, st: null, raf: 0, timer: 0 };
 function gameBest(k, v) {
@@ -504,9 +566,12 @@ function startGame(k) {
   const g = GAME_DEF[k];
   if (wordPool().length < g.min) { toast(`Cần ít nhất ${g.min} từ (có nghĩa) trong sổ để chơi.`); return; }
   stopGame();
+  const st = ({ match: matchInit, rain: rainInit, guess: guessInit, listen: listenInit, order: orderInit })[k]();
+  if (!st) { toast('Trò Xếp câu cần các từ có câu ví dụ tiếng Anh (4–14 chữ). Hãy thêm câu ví dụ cho vài từ trước nhé.'); return; }
   Games.cur = k;
-  Games.st = k === 'match' ? matchInit() : k === 'rain' ? rainInit() : guessInit();
+  Games.st = st;
   if (current !== 'games') go('games'); else renderGames();
+  if (k === 'listen') listenRender(true);
 }
 function renderGames() {
   const view = $('#view');
@@ -519,7 +584,7 @@ function renderGames() {
     <div class="sub-head"><button type="button" class="btn ghost sm" data-l="g-hub">${icon('left', 'sm')}Các trò chơi</button>
       <b class="g-title">${g.name}</b><span class="spacer"></span><span class="small muted">🏆 ${gameBest(Games.cur)}</span></div>
     <div id="gameBox"></div></div>`;
-  ({ match: matchRender, rain: rainRender, guess: guessRender })[Games.cur]();
+  ({ match: matchRender, rain: rainRender, guess: guessRender, listen: listenRender, order: orderRender })[Games.cur]();
 }
 function gameOverHTML(k, score, extra, list) {
   const rec = gameBest(k, score);
@@ -709,6 +774,119 @@ function guessNext() {
   guessRender();
 }
 
+/* ----- 3d. Nghe & chọn nghĩa (luyện nghe) ----- */
+const HAS_TTS = 'speechSynthesis' in window;
+function listenInit() {
+  const pool = wordPool();
+  const ws = shuffle(pool).slice(0, 8);
+  const rounds = ws.map(w => {
+    const mean = shortMeaning(w, 60), seen = new Set([mean.toLowerCase()]);
+    const others = shuffle(pool.filter(x => x.id !== w.id)).filter(x => { const k = shortMeaning(x, 60).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3);
+    return { w, opts: shuffle([w, ...others]) };
+  });
+  return { rounds, i: 0, score: 0, streak: 0, plays: 0, picked: null, results: [], over: false };
+}
+function listenSay(slow) {
+  const S = Games.st, w = S?.rounds[S.i]?.w; if (!w) return;
+  S.plays++; TTS.speak(w.word, slow ? 0.55 : undefined);
+  const el = $('#liPlays'); if (el) el.textContent = S.plays;
+}
+function listenRender(autoplay) {
+  const S = Games.st, box = $('#gameBox');
+  if (S.over) { box.innerHTML = gameOverHTML('listen', S.score, `Nghe đúng ${S.results.filter(r => r.ok).length}/${S.results.length} từ`, S.results); return; }
+  const R = S.rounds[S.i], done = S.picked !== null;
+  box.innerHTML = `<div class="g-stats"><span>Câu <b>${S.i + 1}</b>/${S.rounds.length}</span><span>⭐ <b>${S.score}</b></span>${S.streak > 1 ? `<span class="combo">🔥 ${S.streak} liên tiếp</span>` : ''}</div>
+    <div class="card li-stage">
+      <button type="button" class="li-play" data-l="li-play" aria-label="Nghe từ">${icon('vol', 'lg')}</button>
+      <div class="li-side">
+        ${done ? `<div class="li-word">${esc(R.w.word)} ${R.w.ipa ? `<span class="muted">${esc(R.w.ipa)}</span>` : ''}</div>`
+          : HAS_TTS ? '<div class="li-q">Bạn nghe thấy từ gì? Chọn nghĩa đúng.</div>' : `<div class="li-q">Trình duyệt không đọc được âm thanh. Từ cần đoán: <b>${esc(R.w.word)}</b></div>`}
+        <div class="row small"><button type="button" class="btn sm ghost" data-l="li-slow">${icon('snail', 'sm')}Nghe chậm</button><span class="muted">Đã nghe <b id="liPlays">${S.plays}</b> lần</span></div>
+      </div>
+    </div>
+    <div class="li-opts">${R.opts.map((o, j) => {
+      const cls = !done ? '' : o.id === R.w.id ? 'ok' : j === S.picked ? 'no' : 'dim';
+      return `<button type="button" class="li-opt ${cls}" data-l="li-pick" data-j="${j}" ${done ? 'disabled' : ''}><kbd>${j + 1}</kbd><span class="lo-t">${esc(shortMeaning(o, 60))}</span>${posTag(o.pos)}</button>`;
+    }).join('')}</div>
+    ${done ? `<div class="g-reveal ${S.results[S.results.length - 1].ok ? 'won' : 'lost'}"><b>${S.results[S.results.length - 1].ok ? '🎉 Chính xác!' : '😅 Chưa đúng.'}</b> “${esc(R.w.word)}” nghĩa là <b>${esc(shortMeaning(R.w, 60))}</b>
+        <button type="button" class="btn primary" data-l="li-next">${S.i + 1 < S.rounds.length ? 'Từ tiếp theo' : 'Xem kết quả'} ${icon('right', 'sm')}</button></div>`
+      : '<p class="small muted center">Bấm loa để nghe lại · phím 1–4 để chọn · phím cách để nghe lại</p>'}`;
+  if (autoplay && HAS_TTS) setTimeout(() => { if (Games.st === S && current === 'games' && S.picked === null) listenSay(); }, 350);
+}
+function listenPick(j) {
+  const S = Games.st; if (!S || S.over || S.picked !== null) return;
+  const R = S.rounds[S.i]; const ok = R.opts[j]?.id === R.w.id; if (!R.opts[j]) return;
+  S.picked = j;
+  if (ok) { S.streak++; S.score += 10 + (S.plays <= 1 ? 5 : 0) + Math.min(S.streak - 1, 5) * 2; } else S.streak = 0;
+  S.results.push({ w: R.w, ok });
+  listenRender();
+  if (!ok) TTS.speak(R.w.word);
+}
+function listenNext() {
+  const S = Games.st;
+  if (S.i + 1 >= S.rounds.length) { S.over = true; return listenRender(); }
+  Object.assign(S, { i: S.i + 1, plays: 0, picked: null });
+  listenRender(true);
+}
+
+/* ----- 3e. Xếp câu (ghép lại câu ví dụ) ----- */
+function orderInit() {
+  const cands = shuffle(wordPool()).map(w => {
+    const exs = shuffle(w.examples.filter(e => e.en && wordRegex(w.word).test(e.en)).filter(e => { const n = e.en.trim().split(/\s+/).length; return n >= 4 && n <= 14; }));
+    return exs.length ? { w, ex: exs[0] } : null;
+  }).filter(Boolean).slice(0, 5);
+  if (!cands.length) return null;
+  const items = cands.map(({ w, ex }) => {
+    const full = ex.en.trim().replace(/\s+/g, ' ');
+    const m = full.match(/^(.*?)([.!?]+["”’')]*)?$/);
+    const body = m[1], end = m[2] || '';
+    const toks = body.split(' ');
+    const shown = toks.map((t, i) => i === 0 && !/^(I|I'm|I’m|I've|I’ll|I'll|I’d|I'd)$/.test(t) && !/^[A-Z]{2,}/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+    let order = shuffle(shown.map((t, i) => i));
+    for (let k = 0; k < 4 && order.every((v, i) => shown[v] === shown[i]); k++) order = shuffle(order);
+    return { w, full, vi: ex.vi || '', end, answer: shown, tiles: order.map(i => ({ t: shown[i] })) };
+  });
+  return { items, i: 0, pick: [], tries: 0, state: 'play', marks: null, score: 0, results: [], over: false };
+}
+function orderRender() {
+  const S = Games.st, box = $('#gameBox');
+  if (S.over) { box.innerHTML = gameOverHTML('order', S.score, `Xếp đúng ${S.results.filter(r => r.ok).length}/${S.results.length} câu`, S.results); return; }
+  const it = S.items[S.i], done = S.state !== 'play';
+  const ans = S.pick.map((k, p) => `<button type="button" class="tile in ${S.marks ? (S.marks[p] ? 'ok' : 'no') : ''}" data-l="or-un" data-p="${p}" ${done ? 'disabled' : ''}>${esc(it.tiles[k].t)}</button>`).join('');
+  box.innerHTML = `<div class="g-stats"><span>Câu <b>${S.i + 1}</b>/${S.items.length}</span><span>⭐ <b>${S.score}</b></span>${S.tries ? `<span class="muted">Sai ${S.tries}/3 lần</span>` : ''}</div>
+    <div class="card or-clue"><div class="small muted">Câu có dùng từ <b class="tw-c">${esc(it.w.word)}</b> ${posTag(it.w.pos)} · ${esc(shortMeaning(it.w, 50))}</div>
+      ${it.vi ? `<div class="or-vi">🇻🇳 ${esc(it.vi)}</div>` : '<div class="small muted">Câu này chưa có bản dịch, hãy dựa vào ngữ pháp để xếp.</div>'}</div>
+    <div class="or-line ${done ? S.state : ''}" aria-label="Câu bạn đang ghép">${ans || '<span class="muted small">Chạm vào các mảnh bên dưới theo thứ tự đúng…</span>'}${it.end && S.pick.length ? `<span class="or-end">${esc(it.end)}</span>` : ''}</div>
+    ${done ? `<div class="g-reveal ${S.state}"><div><b>${S.state === 'won' ? '🎉 Chính xác!' : '📖 Câu đúng là:'}</b> ${esc(it.full)} ${speakBtn(it.full, '', 'Đọc câu')}</div>
+        <button type="button" class="btn primary" data-l="or-next">${S.i + 1 < S.items.length ? 'Câu tiếp theo' : 'Xem kết quả'} ${icon('right', 'sm')}</button></div>`
+      : `<div class="or-bank">${it.tiles.map((x, k) => `<button type="button" class="tile ${S.pick.includes(k) ? 'used' : ''}" data-l="or-add" data-k="${k}" ${S.pick.includes(k) ? 'disabled' : ''}>${esc(x.t)}</button>`).join('')}</div>
+        <div class="row" style="justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn ghost" data-l="or-reset" ${S.pick.length ? '' : 'disabled'}>${icon('undo', 'sm')}Làm lại</button>
+          <button type="button" class="btn ghost" data-l="or-skip">Bỏ qua</button>
+          <button type="button" class="btn primary" data-l="or-check" ${S.pick.length === it.tiles.length ? '' : 'disabled'}>${icon('check', 'sm')}Kiểm tra</button></div>
+        <p class="small muted center">Chạm vào mảnh đã chọn để trả nó về chỗ cũ.</p>`}`;
+}
+function orderCheck() {
+  const S = Games.st, it = S.items[S.i];
+  const got = S.pick.map(k => it.tiles[k].t);
+  if (got.join(' ').toLowerCase() === it.answer.join(' ').toLowerCase()) {
+    S.state = 'won'; S.score += Math.max(5, 20 - S.tries * 5); S.results.push({ w: it.w, ok: true }); S.marks = null;
+    TTS.speak(it.full);
+  } else {
+    S.tries++;
+    S.marks = got.map((t, p) => t.toLowerCase() === it.answer[p].toLowerCase());
+    if (S.tries >= 3) { S.state = 'lost'; S.results.push({ w: it.w, ok: false }); TTS.speak(it.full); }
+    else toast(`Chưa đúng. Các mảnh màu xanh đã đúng vị trí. Còn ${3 - S.tries} lần thử.`);
+  }
+  orderRender();
+}
+function orderNext() {
+  const S = Games.st;
+  if (S.i + 1 >= S.items.length) { S.over = true; return orderRender(); }
+  Object.assign(S, { i: S.i + 1, pick: [], tries: 0, state: 'play', marks: null });
+  orderRender();
+}
+
 /* =========================================================
    4. GIỚI THIỆU & HƯỚNG DẪN
    ========================================================= */
@@ -760,7 +938,9 @@ function helpHTML() {
     <details><summary>Trò chơi từ vựng</summary>
       <ul><li><b>Lật thẻ ghép đôi</b> (trí nhớ): ghép thẻ từ tiếng Anh với thẻ nghĩa tiếng Việt.</li>
         <li><b>Mưa từ vựng</b> (phản xạ): gõ nhanh từ tiếng Anh cho các nghĩa đang rơi xuống.</li>
-        <li><b>Bông hoa từ vựng</b> (đoán chữ): đoán từng chữ cái; sai một lần, hoa rụng một cánh.</li></ul>
+        <li><b>Bông hoa từ vựng</b> (đoán chữ): đoán từng chữ cái; sai một lần, hoa rụng một cánh.</li>
+        <li><b>Nghe &amp; chọn nghĩa</b> (luyện nghe): chỉ nghe máy đọc từ, không nhìn chữ, rồi chọn nghĩa đúng trong 4 đáp án.</li>
+        <li><b>Xếp câu</b> (ngữ pháp): ghép các mảnh bị xáo trộn thành câu ví dụ hoàn chỉnh. Cần có câu ví dụ trong sổ.</li></ul>
       <p class="small muted">Kỷ lục điểm được lưu trên từng thiết bị.</p></details>
     <details><summary>Luyện viết tay</summary>
       <p>Viết lại từ trên bảng bằng ngón tay hoặc bút. Chọn số dòng để chữ to/nhỏ, bật <b>Toàn màn hình</b> để có bảng viết lớn nhất.</p></details>
@@ -789,7 +969,8 @@ function helpHTML() {
   <section class="card"><h3>⌨️ Phím tắt trên máy tính</h3>
     <ul class="kbd-list"><li><kbd>N</kbd> Thêm từ mới</li><li><kbd>/</kbd> Tìm trong sổ từ vựng</li><li><kbd>Cách</kbd> Lật thẻ / xem đáp án</li>
       <li><kbd>1</kbd>–<kbd>4</kbd> Chấm Quên · Khó · Nhớ · Dễ (thẻ ghi nhớ) hoặc chọn đáp án (trắc nghiệm)</li><li><kbd>Enter</kbd> Sang câu tiếp theo</li>
-      <li><kbd>A</kbd>–<kbd>Z</kbd> Đoán chữ trong trò chơi Bông hoa từ vựng</li></ul></section>
+      <li><kbd>A</kbd>–<kbd>Z</kbd> Đoán chữ trong trò chơi Bông hoa từ vựng</li>
+      <li><kbd>1</kbd>–<kbd>4</kbd> chọn đáp án, <kbd>Space</kbd> nghe lại trong trò Nghe &amp; chọn nghĩa</li></ul></section>
 
   <section class="card"><h3>❓ Câu hỏi thường gặp</h3>
     <details><summary>Người khác có xem được dữ liệu của tôi không?</summary><p>Không. Dữ liệu nằm trong Google Drive của chính bạn. Ứng dụng chỉ có quyền với các file do nó tạo ra (quyền <code>drive.file</code>).</p></details>
@@ -832,6 +1013,15 @@ function learnAction(a, el) {
       sentCheck(); break;
     }
     case 'hw-undo': Sent.pad?.undo(); break;
+    case 'hw-size': {
+      Sent.bigPad = !Sent.bigPad;
+      $('.hand-box')?.classList.toggle('big', Sent.bigPad);
+      el.setAttribute('aria-pressed', Sent.bigPad);
+      el.innerHTML = `${icon(Sent.bigPad ? 'shrink' : 'expand', 'sm')}${Sent.bigPad ? 'Thu nhỏ bảng' : 'Phóng to bảng'}`;
+      Sent.pad?.redraw();
+      if (Sent.bigPad) $('.hand-box')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      break;
+    }
     case 'hw-clear': Sent.pad?.clear(); $('#hwCands').innerHTML = ''; $('#hwPh')?.classList.remove('hidden'); break;
     case 'hw-rec': clearTimeout(Sent.hwTimer); hwRecognize(false); break;
     case 'hw-pick': appendSentence(el.dataset.c); Sent.pad?.clear(); $('#hwCands').innerHTML = ''; $('#hwPh')?.classList.remove('hidden'); break;
@@ -863,6 +1053,16 @@ function learnAction(a, el) {
     case 'gu-key': guessKey(el.dataset.k); break;
     case 'gu-hint': Games.st.hint = true; guessRender(); break;
     case 'gu-next': guessNext(); break;
+    case 'li-play': listenSay(); break;
+    case 'li-slow': listenSay(true); break;
+    case 'li-pick': listenPick(+el.dataset.j); break;
+    case 'li-next': listenNext(); break;
+    case 'or-add': { const S = Games.st; const k = +el.dataset.k; if (S.state === 'play' && !S.pick.includes(k)) { S.pick.push(k); S.marks = null; orderRender(); } break; }
+    case 'or-un': { const S = Games.st; if (S.state === 'play') { S.pick.splice(+el.dataset.p, 1); S.marks = null; orderRender(); } break; }
+    case 'or-reset': Games.st.pick = []; Games.st.marks = null; orderRender(); break;
+    case 'or-skip': { const S = Games.st; S.state = 'lost'; S.results.push({ w: S.items[S.i].w, ok: false }); orderRender(); break; }
+    case 'or-check': orderCheck(); break;
+    case 'or-next': orderNext(); break;
   }
 }
 document.addEventListener('click', e => {
@@ -882,6 +1082,14 @@ document.addEventListener('click', e => {
     const rs = t.closest('#rBody .rs');
     if (rs && !Read.quiz && !t.closest('button')) { const i = +rs.dataset.ri; Reader.play([readSentences()[i]], k => setSpeaking(k < 0 ? -1 : i)); }
   }
+});
+document.addEventListener('keydown', e => {
+  if (current !== 'games' || Games.cur !== 'listen' || document.querySelector('dialog[open]')) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const S = Games.st; if (!S || S.over) return;
+  if (/^[1-4]$/.test(e.key) && S.picked === null) { e.preventDefault(); listenPick(+e.key - 1); }
+  else if (e.key === ' ' && S.picked === null) { e.preventDefault(); listenSay(); }
+  else if (e.key === 'Enter' && S.picked !== null) { e.preventDefault(); listenNext(); }
 });
 document.addEventListener('keydown', e => {
   if (current !== 'games' || Games.cur !== 'guess' || document.querySelector('dialog[open]')) return;

@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.4)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.5)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -74,12 +74,12 @@ Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau
 ## Đặt câu với từ vựng (Học → Luyện dùng từ trong câu)
 Chọn một từ trong sổ, rồi đặt câu bằng một trong 3 cách:
 - **Gõ phím**.
-- **Viết tay** trên bảng: viết xong một từ, ứng dụng tự nhận dạng chữ. Chạm vào gợi ý để thêm vào câu.
+- **Viết tay** trên bảng lớn (trên điện thoại tràn hết chiều ngang khung). Bấm **Phóng to bảng** để bảng gần bằng cả màn hình. Viết xong một từ, ứng dụng tự nhận dạng chữ; chạm vào gợi ý để thêm vào câu.
 - **Nói**: bấm micro rồi đọc câu. Chữ hiện ra trên màn hình khi bạn nói.
 
 Sau đó có thể:
 - **Đọc to** câu vừa viết.
-- **Kiểm tra ngữ pháp**: lỗi được gạch chân, kèm gợi ý sửa (bấm để sửa ngay) và phân tích ngữ pháp của từ trong câu.
+- **Kiểm tra ngữ pháp**: lỗi được gạch chân, kèm **giải thích bằng tiếng Việt**, gợi ý sửa (bấm để sửa ngay) và phân tích ngữ pháp của từ trong câu. Thông báo gốc tiếng Anh vẫn xem được khi bấm *Thông báo gốc*.
 - **Lưu làm câu ví dụ** cho từ đó.
 
 ## Ứng dụng đọc hiểu (Học → Luyện dùng từ trong câu)
@@ -97,6 +97,8 @@ Sau đó có thể:
 | 🃏 **Lật thẻ ghép đôi** | Trí nhớ, nhẹ nhàng | Lật thẻ, ghép từ tiếng Anh với nghĩa. Càng nhanh, càng ít lượt thì càng nhiều điểm. |
 | 🌧 **Mưa từ vựng** | Hành động, phản xạ | Nghĩa tiếng Việt rơi xuống. Gõ đúng từ tiếng Anh trước khi chạm đáy. Có 3 mạng, cấp độ tăng dần. |
 | 🌸 **Bông hoa từ vựng** | Đoán chữ, suy luận | Đoán từng chữ cái của từ bí ẩn. Mỗi lần đoán sai, hoa rụng một cánh. |
+| 🎧 **Nghe & chọn nghĩa** | Luyện nghe | Không nhìn chữ, chỉ nghe máy đọc từ rồi chọn nghĩa đúng trong 4 đáp án. Đúng ngay lần nghe đầu được thưởng điểm. Phím 1–4 để chọn, phím cách để nghe lại. |
+| 🧩 **Xếp câu** | Xây câu, ngữ pháp | Các chữ của một câu ví dụ bị xáo trộn. Chạm từng mảnh theo đúng thứ tự để ghép lại câu. Sai thì mảnh đúng vị trí hiện màu xanh; được thử 3 lần. Cần có câu ví dụ trong sổ. |
 
 Điểm cao nhất được lưu trên từng thiết bị.
 
@@ -111,7 +113,7 @@ Bấm nút **?** ở góc trên, hoặc vào **Hướng dẫn** (menu bên trái
 | Nói thành chữ | Dịch vụ nhận dạng giọng nói của trình duyệt (Chrome dùng của Google) | Giọng nói khi bấm micro |
 | Tra từ điển | vdict.com | Từ cần tra |
 
-Các tính năng này cần có mạng. Nói thành chữ chạy tốt nhất trên Chrome và Edge; một số trình duyệt (ví dụ Firefox) không hỗ trợ. Thông báo của LanguageTool bằng tiếng Anh, có nhãn loại lỗi tiếng Việt.
+Các tính năng này cần có mạng. Nói thành chữ chạy tốt nhất trên Chrome và Edge; một số trình duyệt (ví dụ Firefox) không hỗ trợ. LanguageTool trả thông báo bằng tiếng Anh; ứng dụng dịch sang tiếng Việt theo loại lỗi (khoảng 30 nhóm lỗi thường gặp, các lỗi khác có giải thích chung theo nhóm).
 
 ## Nhập / xuất Excel
 Vào **Cài đặt → Dữ liệu**:

@@ -562,7 +562,8 @@ body.write-full .write{height:calc(100dvh - 16px)}
 #sText:focus,#rCustom:focus{border-color:var(--primary)}
 .sent-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .hand-box{position:relative;margin-top:12px;border:1.5px dashed var(--border);border-radius:14px;background:var(--surface);overflow:hidden}
-#hwPad{display:block;width:100%;height:210px;touch-action:none;cursor:crosshair}
+#hwPad{display:block;width:100%;height:clamp(260px,42vh,400px);touch-action:none;cursor:crosshair}
+.hand-box.big #hwPad{height:clamp(340px,70vh,640px)}
 .hw-ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);pointer-events:none;font-size:14px;padding:0 20px;text-align:center}
 .hw-tools{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .hw-cands{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;min-height:30px}
@@ -698,3 +699,47 @@ select.blank.no{border-color:var(--danger);background:var(--danger-soft)}
 .help-dlg .help{gap:10px}
 .gate-card .link-btn{font-size:13px;margin-top:4px}
 @media (max-width:600px){.help-hero{flex-direction:column}.help .card{padding:14px}}
+
+/* ===== v1.5 ===== */
+.pane-tip>span{flex:1;min-width:0}
+.pane-tip b{display:inline}
+.issue .sug{color:var(--text);font-weight:600}
+.issue .orig{font-size:12px;color:var(--muted)}.issue .orig summary{cursor:pointer;width:max-content}
+@media (max-width:600px){
+  .sent-input .hand-box{margin-left:-16px;margin-right:-16px;border-radius:0;border-left:0;border-right:0}
+  #hwPad{height:clamp(280px,50vh,460px)}
+  .hand-box.big #hwPad{height:calc(100dvh - 190px)}
+}
+/* Nghe & chọn nghĩa */
+.li-stage{display:flex;align-items:center;gap:18px;padding:18px}
+.li-play{width:84px;height:84px;border-radius:50%;border:0;flex:none;background:linear-gradient(135deg,var(--primary),#7c3aed);color:#fff;display:grid;place-items:center;box-shadow:var(--shadow);cursor:pointer;transition:transform .15s}
+.li-play:active{transform:scale(.94)}
+.li-side{display:flex;flex-direction:column;gap:8px;min-width:0}
+.li-q{font-size:16px;font-weight:600}
+.li-word{font-size:24px;font-weight:800;color:var(--primary)}.li-word .muted{font-size:15px;font-weight:500}
+.li-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.li-opt{display:flex;align-items:center;gap:10px;text-align:left;padding:14px;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;min-height:58px}
+.li-opt:hover:not(:disabled){border-color:var(--primary)}
+.li-opt .lo-t{flex:1}.li-opt .pos{flex:none}
+.li-opt kbd{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;background:var(--surface-2);font-size:12px;color:var(--muted)}
+.li-opt.ok{border-color:var(--success);background:var(--success-soft)}
+.li-opt.no{border-color:var(--danger);background:var(--danger-soft)}
+.li-opt.dim{opacity:.55}
+.game-wrap .g-reveal{margin-top:12px}
+@media (max-width:600px){.li-opts{grid-template-columns:1fr}.li-play{width:70px;height:70px}.li-stage{gap:12px;padding:14px}}
+/* Xếp câu */
+.or-clue{padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.or-clue .tw-c{color:var(--primary)}
+.or-vi{font-size:16px}
+.or-line{min-height:64px;margin:12px 0;padding:10px;border:2px dashed var(--border);border-radius:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--surface)}
+.or-line.won{border-style:solid;border-color:var(--success);background:var(--success-soft)}
+.or-line.lost{border-style:solid;border-color:var(--danger)}
+.or-end{font-size:20px;font-weight:700}
+.or-bank{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px}
+.tile{border:1.5px solid var(--border);border-bottom-width:3px;background:var(--surface);color:var(--text);border-radius:10px;padding:8px 12px;font-size:16px;font-weight:600;cursor:pointer}
+.tile:hover:not(:disabled){border-color:var(--primary)}
+.tile.used{visibility:hidden}
+.tile.in{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+.tile.in.ok{background:var(--success-soft);border-color:var(--success);color:var(--success)}
+.tile.in.no{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+.st-task>span{flex:1;min-width:0}
