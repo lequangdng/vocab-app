@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.5)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.6)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -16,13 +16,23 @@
 - Nếu Drive lỡ có nhiều file `vocab-data.json` (ví dụ do 2 máy kết nối cùng lúc), ứng dụng tự gộp vào file cũ nhất rồi chuyển các file thừa vào thùng rác.
 
 ## Khi mở ứng dụng
-Mỗi lần mở, một khung kết nối hiện lên gồm 2 bước:
-1. **Mã Google OAuth Client ID**: ứng dụng đọc mã từ **file Client ID** trên máy (xem bên dưới) và hiển thị ở dạng ẩn `••••`. Có nút 👁 để xem.
-2. Bấm **Đưa mã này vào ô kết nối**. Mã được chuyển xuống ô kết nối. Bấm **Kết nối & tải dữ liệu**, đăng nhập Google, ứng dụng tải dữ liệu từ file trên Drive.
-3. Trong lúc học:
-   - **Tự động đồng bộ**: mỗi thay đổi được gửi lên Drive sau vài giây.
-   - Có thể bấm **Đồng bộ** (nút ở góc trên, hoặc trong Cài đặt) bất cứ lúc nào.
-   - Tắt tự động đồng bộ tại **Cài đặt → Tự động đồng bộ**.
+Mỗi lần mở, màn hình kết nối hiện lên gồm 2 bước:
+1. **Mã Google OAuth Client ID**: ứng dụng đọc mã từ **file Client ID** trên máy (xem bên dưới) và hiển thị ở dạng ẩn `••••`. Bấm **Đưa mã này vào ô kết nối**.
+2. **Kết nối file dữ liệu trên Google Drive**:
+   - Chọn **Tiếp tục với <email đã dùng>** hoặc **Dùng tài khoản Google khác**.
+   - Bấm **Kết nối & tải dữ liệu**. Ứng dụng tìm thư mục `Vocab-app-folder` và file `vocab-data.json` trong Drive của tài khoản đó: **đã có** thì tải lên để dùng, **chưa có** thì tự tạo mới. Thông báo sau khi kết nối cho biết đã *tạo mới* hay đã *tải* bao nhiêu từ.
+   - Khi đổi sang tài khoản khác, ứng dụng hỏi xác nhận và **không trộn** từ vựng của tài khoản cũ vào tài khoản mới. Dữ liệu của tài khoản cũ vẫn nằm nguyên trên Drive của tài khoản đó.
+
+> **Lưu ý:** mỗi **Client ID** dùng với mỗi **tài khoản Google** ứng với đúng **1 thư mục `Vocab-app-folder`** và **1 file `vocab-data.json`**.
+> - Đổi tài khoản Google: ứng dụng dùng thư mục và file trong Drive của tài khoản đó.
+> - Đổi sang Client ID khác: ứng dụng **không thấy** file cũ (quyền `drive.file` chỉ cho thấy file do chính Client ID đó tạo) nên sẽ tạo thư mục và file mới. Muốn dùng dữ liệu cũ, hãy dùng lại đúng Client ID cũ.
+
+Màn hình kết nối có nút **Hướng dẫn tạo Client ID & kết nối Google Drive** (hướng dẫn từng bước cho tài khoản Google mới, kèm bảng lỗi thường gặp).
+
+Trong lúc học:
+- **Tự động đồng bộ**: mỗi thay đổi được gửi lên Drive sau vài giây.
+- Có thể bấm **Đồng bộ** (nút ở góc trên, hoặc trong Cài đặt) bất cứ lúc nào.
+- Tắt tự động đồng bộ tại **Cài đặt → Tự động đồng bộ**.
 
 ### File Client ID
 Client ID được lưu trong file văn bản **`vocabnote-client-id.txt`** trên máy tính hoặc điện thoại của bạn. Client ID **không** nằm trong mã nguồn trang web và **không** lưu trong trình duyệt: mỗi lần mở, mã được đọc từ file và chỉ giữ trong bộ nhớ cho tới khi đóng trang.
@@ -32,11 +42,11 @@ Client ID được lưu trong file văn bản **`vocabnote-client-id.txt`** trê
 | **Máy tính – Chrome / Edge** | Do bạn **chọn** khi bấm *Tạo file mới* (vd: `Documents`) | Ứng dụng nhớ file đã chọn và **tự đọc lại**. Đôi khi trình duyệt hỏi cho phép đọc (bấm *Mở file Client ID*). |
 | **Điện thoại, Firefox, Safari** | Thư mục **Tải về (Download)** | Bấm **Chọn file Client ID…** rồi chọn file này. |
 
-Các thao tác (ở màn hình kết nối hoặc **Cài đặt → File Google OAuth Client ID**):
+Các thao tác nằm trong mục **Quản lý file Client ID** (ở màn hình kết nối hoặc **Cài đặt → File Google OAuth Client ID**):
 - **Chọn file Client ID… / Chọn file khác**: dùng một file có sẵn ở bất kỳ đâu.
 - **Tạo file mới**: dán Client ID rồi lưu thành file.
 - **Sửa mã trong file**: ghi mã mới đè vào file đang dùng. Trên Chrome/Edge máy tính, mã được ghi thẳng vào file; trình duyệt khác thì tải về một file mới.
-- **Xoá file**: xoá file khỏi máy (Chrome/Edge máy tính). Trình duyệt khác thì xoá bằng trình quản lý tệp.
+- **Xoá file khỏi máy…** (Chrome/Edge máy tính): hiện bảng cảnh báo rằng file chứa Client ID dùng để đăng nhập sẽ bị **xoá vĩnh viễn**. Phải tích *Tôi hiểu file sẽ bị xoá vĩnh viễn* mới xoá được, và có nút **Tải bản sao rồi xoá**. Trình duyệt khác thì xoá bằng trình quản lý tệp.
 - **Quên file này**: ứng dụng không tự đọc file đó nữa, file vẫn còn trên máy.
 
 Cũng có thể mở file bằng Notepad / ứng dụng ghi chú để xem hoặc sửa. Dòng chứa `...apps.googleusercontent.com` là mã Client ID.

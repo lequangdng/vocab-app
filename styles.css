@@ -743,3 +743,51 @@ select.blank.no{border-color:var(--danger);background:var(--danger-soft)}
 .tile.in.ok{background:var(--success-soft);border-color:var(--success);color:var(--success)}
 .tile.in.no{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
 .st-task>span{flex:1;min-width:0}
+
+/* ===== v1.6: màn hình kết nối, xoá file Client ID, hướng dẫn ===== */
+.cid-more{font-size:13px}
+.cid-more summary{cursor:pointer;color:var(--muted);font-weight:600;width:max-content;padding:2px 0}
+.cid-more[open] summary{margin-bottom:6px}
+.cid-danger{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.btn.danger-ghost{background:none;border:1px solid color-mix(in srgb,var(--danger) 45%,var(--border));color:var(--danger)}
+.btn.danger-ghost:hover{background:var(--danger-soft)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.danger:disabled,.del-foot .btn:disabled{opacity:.45;cursor:not-allowed}
+.del-dlg{width:min(580px,calc(100% - 32px))!important;height:fit-content!important;max-height:calc(100dvh - 48px)!important;border-radius:18px!important;margin:auto!important}
+.danger-head{background:var(--danger-soft);border-bottom-color:color-mix(in srgb,var(--danger) 30%,var(--border))}
+.danger-head h2{color:var(--danger)}
+.warn-ic{font-size:22px}
+.del-file{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);margin-bottom:12px}
+.del-file>div{display:flex;flex-direction:column;min-width:0}.del-file b{word-break:break-all}
+.del-dlg p{margin:0 0 8px}
+.del-list{margin:0 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.del-ack{display:flex;gap:8px;align-items:center;font-weight:600;padding:10px 12px;border-radius:10px;background:var(--warn-soft);cursor:pointer}
+.del-ack input{width:18px;height:18px;accent-color:var(--danger)}
+.del-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--border)}
+@media (max-width:600px){.del-foot .btn{flex:1 1 100%}}
+.acct-choice{display:flex;flex-direction:column;gap:6px}
+.acct-choice label{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);cursor:pointer;font-size:14px}
+.acct-choice label.on{border-color:var(--primary);background:var(--primary-soft)}
+.acct-choice input{accent-color:var(--primary);width:17px;height:17px;flex:none}
+.acct-choice b{word-break:break-all}
+.gs-what{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px dashed var(--border)}
+.gs-what .gs-path{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.gate-note{width:100%;text-align:left;padding:12px 14px;border-radius:12px;background:var(--primary-soft);line-height:1.5}
+.gate-note ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.gate-links{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
+.guide{font-size:14.5px;line-height:1.6}
+.guide h3{margin:22px 0 6px;font-size:17px}.guide h3:first-of-type{margin-top:10px}
+.guide h4{margin:14px 0 4px;font-size:15px}
+.guide ol,.guide ul{padding-left:22px;margin:4px 0 8px}
+.guide li{margin:3px 0}
+.guide code{background:var(--surface-2);padding:1px 5px;border-radius:5px;font-size:13px;word-break:break-all}
+.guide pre{background:var(--surface-2);padding:10px 12px;border-radius:10px;font-size:13px;overflow-x:auto;margin:6px 0}
+.guide-tip{padding:10px 12px;border-radius:10px;background:var(--warn-soft)}
+.copy-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.copy-line code{font-size:14px;padding:6px 10px}
+.tbl-wrap{overflow-x:auto}
+.guide table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:520px}
+.guide th,.guide td{border:1px solid var(--border);padding:7px 9px;text-align:left;vertical-align:top}
+.guide th{background:var(--surface-2)}
+.gate-links .btn,.gate-card .btn.w100{white-space:normal;height:auto;min-height:40px;line-height:1.3;padding-top:8px;padding-bottom:8px;text-align:center}
+.gate-card{min-width:0;max-width:min(480px,100%)}

@@ -951,15 +951,13 @@ function helpHTML() {
     <details open><summary>Dữ liệu được lưu ở đâu?</summary>
       <p>Toàn bộ sổ từ vựng nằm trong <b>một file duy nhất</b>: <code>Google Drive › Vocab-app-folder › vocab-data.json</code> của tài khoản bạn đăng nhập. Máy tính và điện thoại dùng chung file này.
       Ứng dụng tự đồng bộ sau mỗi thay đổi; bạn cũng có thể bấm nút đồng bộ ở góc trên. Khi mất mạng vẫn học được với dữ liệu đã tải; có mạng lại sẽ tự đồng bộ.</p></details>
-    <details><summary>Tạo Google OAuth Client ID (làm 1 lần)</summary>
-      <ol class="steps"><li>Vào <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, tạo dự án, bật <b>Google Drive API</b>.</li>
-        <li><b>OAuth consent screen</b>: chọn External, thêm email người dùng vào Test users (hoặc Publish).</li>
-        <li><b>Credentials → Create credentials → OAuth client ID → Web application</b>.</li>
-        <li>Ô <b>Authorized JavaScript origins</b>: thêm <code>${esc(location.origin)}</code>. Ô Authorized redirect URIs để trống.</li>
-        <li>Sao chép Client ID, mở ứng dụng, bấm <b>Tạo file mới</b>, dán mã rồi lưu thành file.</li></ol></details>
+    <details><summary>Tạo Google OAuth Client ID &amp; kết nối Google Drive</summary>${cidGuideHTML()}</details>
+    <details><summary>Đổi tài khoản Google</summary>
+      <p>Ở bước ② màn hình kết nối, chọn <b>Dùng tài khoản Google khác</b>. Ứng dụng tìm thư mục <code>Vocab-app-folder</code> và file <code>vocab-data.json</code> trong Drive của tài khoản đó: đã có thì tải lên, chưa có thì tự tạo mới.
+      Mỗi Client ID dùng với mỗi tài khoản Google ứng với đúng 1 thư mục và 1 file. Đổi sang Client ID khác thì ứng dụng không thấy file cũ và sẽ tạo file mới.</p></details>
     <details><summary>File Client ID</summary>
       <p>Client ID được lưu trong file <code>vocabnote-client-id.txt</code> trên máy bạn (không lưu trong trình duyệt). Trên Chrome/Edge máy tính, ứng dụng nhớ file và tự đọc lại; trên điện thoại, file nằm trong thư mục <b>Tải về</b> và bạn chọn lại mỗi lần mở.
-      Quản lý file ở <b>Cài đặt → File Google OAuth Client ID</b> (chọn file khác, sửa mã, xoá file).</p></details>
+      Quản lý file ở <b>Cài đặt → File Google OAuth Client ID</b> (chọn file khác, sửa mã, xoá file). Khi xoá, ứng dụng hỏi lại và cho tải bản sao trước, vì file bị xoá vĩnh viễn.</p></details>
     <details><summary>Nhập / xuất Excel, sao lưu</summary>
       <p><b>Cài đặt → Dữ liệu</b>: tải <b>file Excel mẫu</b>, điền từ rồi <b>Nhập từ Excel</b>; <b>Xuất Excel</b> để có toàn bộ sổ từ kèm tiến độ; <b>Tải bản sao lưu (JSON)</b> để lưu trữ đầy đủ.</p></details>
     <details><summary>Dùng máy tính công cộng</summary>

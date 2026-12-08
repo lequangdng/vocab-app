@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -628,18 +628,32 @@ async function askMergeMode(text) {
    - Dữ liệu là 1 file JSON trong "Drive của tôi".
    ========================================================= */
 const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
+/* Băm Client ID (FNV-1a) để nhớ "mã này đã dùng với tài khoản nào" mà không lưu chính Client ID trong trình duyệt */
+function cidHash(cid) { let h = 0x811c9dc5; for (const ch of String(cid || '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); }
+const CidAcct = {
+  all() { try { return JSON.parse(localStorage.getItem('vn.cidAcct') || '{}'); } catch { return {}; } },
+  get(cid) { return cid ? this.all()[cidHash(cid)] || '' : ''; },
+  set(cid, email) { if (!cid || !email) return; const m = this.all(); m[cidHash(cid)] = email; try { localStorage.setItem('vn.cidAcct', JSON.stringify(m)); } catch { /* ignore */ } }
+};
+/* Có thay đổi trên máy chưa kịp đồng bộ lên Drive không? */
+function localDirty() {
+  const last = Sync.lastSync; if (!last) return Store.words.length > 0;
+  return Store.words.some(w => (w.updatedAt || 0) > last + 1000) || Object.values(Store.data.deleted || {}).some(t => t > last + 1000);
+}
 const Drive = {
-  token: null, exp: 0,
+  token: null, exp: 0, tokCid: '', created: { folder: false, file: false },
   get email() { return localStorage.getItem('vn.email') || ''; },
   restore() {
     try {
       const t = JSON.parse(localStorage.getItem('vn.tok') || 'null');
-      if (t && t.exp > Date.now() + 60e3) { this.token = t.token; this.exp = t.exp; }
+      if (t && t.exp > Date.now() + 60e3) { this.token = t.token; this.exp = t.exp; this.tokCid = t.ch || ''; }
     } catch { /* ignore */ }
   },
   hasToken() { return !!this.token && this.exp > Date.now() + 30e3; },
   gisReady() { return !!(window.google && google.accounts && google.accounts.oauth2); },
-  async getToken(interactive) {
+  async getToken(interactive, pick = false) {
+    // Token cấp cho Client ID khác, hoặc người dùng muốn chọn tài khoản khác → xin token mới
+    if (this.token && (pick || (Sync.cid && this.tokCid && this.tokCid !== cidHash(Sync.cid)))) { this.token = null; this.exp = 0; localStorage.removeItem('vn.tok'); }
     if (this.hasToken()) return this.token;
     if (!interactive) { const e = new Error('Cần đăng nhập lại'); e.code = 'auth'; throw e; }
     const cid = Sync.clientId();
@@ -653,13 +667,15 @@ const Drive = {
           if (r.error) { reject(new Error(r.error_description || r.error)); return; }
           this.token = r.access_token;
           this.exp = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
-          localStorage.setItem('vn.tok', JSON.stringify({ token: this.token, exp: this.exp }));
+          this.tokCid = cidHash(cid);
+          localStorage.setItem('vn.tok', JSON.stringify({ token: this.token, exp: this.exp, ch: this.tokCid }));
           resolve(this.token);
         },
         error_callback: e => reject(new Error(e?.type === 'popup_closed' ? 'Bạn đã đóng cửa sổ đăng nhập Google.' :
           e?.type === 'popup_failed_to_open' ? 'Trình duyệt chặn cửa sổ đăng nhập. Hãy cho phép popup rồi thử lại.' : (e?.message || 'Đăng nhập thất bại')))
       });
-      client.requestAccessToken({ prompt: Sync.connected() ? '' : 'consent', login_hint: this.email || undefined });
+      const hint = CidAcct.get(cid) || this.email;
+      client.requestAccessToken(pick ? { prompt: 'select_account' } : { prompt: Sync.connected() && hint ? '' : 'select_account', login_hint: hint || undefined });
     });
   },
   async api(url, opts = {}) {
@@ -668,6 +684,10 @@ const Drive = {
     if (r.status === 401) { this.token = null; localStorage.removeItem('vn.tok'); const e = new Error('Phiên đăng nhập hết hạn'); e.code = 'auth'; throw e; }
     if (!r.ok) { const e = new Error(`Google Drive lỗi ${r.status}: ${(await r.text()).slice(0, 160)}`); e.status = r.status; throw e; }
     return r;
+  },
+  async profile() {
+    const r = await this.api('https://www.googleapis.com/oauth2/v3/userinfo');
+    return r.json();
   },
   async fetchProfile() {
     try {
@@ -688,6 +708,7 @@ const Drive = {
     const j = await (await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id)&orderBy=createdTime&pageSize=5`)).json();
     let id = j.files?.[0]?.id;
     if (!id) {
+      this.created.folder = true;
       const r = await this.api('https://www.googleapis.com/drive/v3/files?fields=id', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' })
@@ -729,6 +750,7 @@ const Drive = {
     });
     const j = await r.json();
     localStorage.setItem(this.fileKey(), j.id);
+    this.created.file = true;
     return j.id;
   },
   async update(id, data) {
@@ -757,14 +779,36 @@ const Sync = {
     if (this.state !== 'auth') this.setState('pending');
     this.timer = setTimeout(() => this.run(false), delay);
   },
-  async run(interactive) {
+  async run(interactive, opts = {}) {
     if (this.busy) { this.again = true; return; }
     if (!interactive && !this.connected()) return;
     clearTimeout(this.timer);
     this.busy = true; this.setState('syncing');
     try {
-      await Drive.getToken(interactive);
-      if (!Drive.email) await Drive.fetchProfile();
+      await Drive.getToken(interactive, !!opts.pick);
+      Drive.created = { folder: false, file: false };
+      if (interactive) {
+        // Kiểm tra tài khoản Google vừa đăng nhập (người dùng có thể chọn tài khoản khác trong cửa sổ Google)
+        const prof = await Drive.profile();
+        const prev = Drive.email, now = prof.email || '';
+        if (now && prev && now.toLowerCase() !== prev.toLowerCase()) {
+          if (Store.words.length) {
+            const ok = confirm(`Bạn đang chuyển tài khoản Google:\n   ${prev}  →  ${now}\n\n` +
+              `Từ vựng đang có trên máy này (${Store.words.length} từ) thuộc tài khoản ${prev}, vẫn được giữ nguyên trong Google Drive của tài khoản đó.\n` +
+              `Ứng dụng sẽ dùng thư mục ${FOLDER} › ${FNAME} trong Drive của ${now} (tự tạo nếu chưa có).` +
+              (localDirty() ? `\n\n⚠ Máy này có thay đổi CHƯA kịp đồng bộ lên ${prev}. Các thay đổi đó sẽ bị mất.` : '') + '\n\nTiếp tục?');
+            if (!ok) { this.token = null; Drive.token = null; Drive.exp = 0; localStorage.removeItem('vn.tok'); const e = new Error('Đã huỷ đổi tài khoản. Bạn vẫn đang dùng ' + prev + '.'); e.code = 'cancel'; throw e; }
+          }
+          Store.data = emptyData(); Store.persist(); onDataChangedExternally();
+          localStorage.removeItem('vn.drive'); localStorage.removeItem('vn.lastSync');
+          this.checkedDup = false;
+        }
+        if (now) localStorage.setItem('vn.email', now);
+        if (prof.name) localStorage.setItem('vn.name', prof.name);
+        CidAcct.set(this.cid, now);
+        // Luôn kiểm tra lại trên Drive (thư mục/file có thể đã bị xoá hoặc đổi tài khoản)
+        Drive.clearIds(); this.checkedDup = false;
+      } else if (!Drive.email) await Drive.fetchProfile();
       // Lần đầu trong phiên: kiểm tra có file trùng không (vd: 2 thiết bị cùng tạo file lúc ban đầu)
       let extras = [];
       if (!this.checkedDup) { const all = await Drive.findFiles(); extras = all.slice(1); this.checkedDup = true; }
@@ -810,9 +854,15 @@ const Sync = {
       if (before !== after) onDataChangedExternally();
       if (after !== mergedSig) this.again = true;
       hideGate();
-      if (interactive) toast('Đã đồng bộ với Google Drive', 'success');
+      if (interactive) {
+        const who = Drive.email ? ` của ${Drive.email}` : '';
+        toast(Drive.created.file
+          ? `Đã tạo mới ${Drive.created.folder ? `thư mục ${FOLDER} và ` : ''}file ${FNAME} trong Google Drive${who}.`
+          : `Đã tải ${Store.words.length} từ từ ${FOLDER} › ${FNAME} trong Google Drive${who}.`, 'success');
+      }
     } catch (e) {
       if (e.code === 'auth') this.setState('auth');
+      else if (e.code === 'cancel') { this.setState(this.connected() ? 'auth' : 'off', e.message); if (interactive) toast(e.message); }
       else { console.error(e); this.setState('error', e.message); if (interactive) toast(e.message, 'error'); }
     } finally {
       this.busy = false;
@@ -2536,6 +2586,127 @@ function downloadBlob(blob, name) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+/* Hộp thoại cảnh báo trước khi xoá vĩnh viễn file Client ID. Trả về 'delete' | 'backup' | null */
+function confirmCidDelete() {
+  return new Promise(resolve => {
+    let d = $('#cidDelDlg');
+    if (!d) { d = document.createElement('dialog'); d.id = 'cidDelDlg'; d.className = 'dlg del-dlg'; document.body.appendChild(d); }
+    const f = CidFile, tail = f.value ? '…' + f.value.split('.')[0].slice(-6) : '';
+    d.innerHTML = `<div class="dlg-head danger-head"><span class="warn-ic" aria-hidden="true">⚠️</span><h2>Xoá vĩnh viễn file Client ID?</h2></div>
+      <div class="dlg-body">
+        <div class="del-file">${icon('file')}<div><b>${esc(f.name || CID_FNAME)}</b><span class="tiny muted">Chứa mã Google OAuth Client ID ${esc(tail)}</span></div></div>
+        <p>File này chứa mã <b>Google OAuth Client ID dùng để đăng nhập</b> và kết nối với Google Drive.</p>
+        <ul class="del-list">
+          <li>File sẽ bị <b>xoá vĩnh viễn</b> khỏi máy: <b>không</b> vào Thùng rác, <b>không</b> khôi phục được.</li>
+          <li>Sau khi xoá, bạn <b>không đăng nhập được</b> cho tới khi chọn hoặc tạo lại file Client ID (phải lấy lại mã trong Google Cloud Console).</li>
+          <li>Từ vựng trên Google Drive <b>không</b> bị ảnh hưởng.</li>
+        </ul>
+        <label class="del-ack"><input type="checkbox" id="delAck"> Tôi hiểu file sẽ bị xoá vĩnh viễn</label>
+      </div>
+      <div class="dlg-foot del-foot">
+        <button type="button" class="btn" data-r="">Huỷ, giữ lại file</button>
+        ${f.state === 'loaded' && f.value ? `<button type="button" class="btn" data-r="backup" disabled>${icon('download', 'sm')}Tải bản sao rồi xoá</button>` : ''}
+        <button type="button" class="btn danger" data-r="delete" disabled>${icon('trash', 'sm')}Xoá vĩnh viễn</button>
+      </div>`;
+    let done = false;
+    const finish = v => { if (done) return; done = true; d.close(); resolve(v || null); };
+    d.querySelector('#delAck').onchange = e => d.querySelectorAll('[data-r="delete"],[data-r="backup"]').forEach(b => { b.disabled = !e.target.checked; });
+    d.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => finish(b.dataset.r); });
+    d.oncancel = e => { e.preventDefault(); finish(null); };
+    d.onclose = () => finish(null);
+    d.showModal();
+    d.querySelector('[data-r=""]').focus();
+  });
+}
+/* Hướng dẫn tạo Client ID & kết nối Google Drive (dùng ở màn hình kết nối và trang Hướng dẫn) */
+function cidGuideHTML() {
+  const origin = esc(location.origin);
+  return `<div class="guide">
+  <p class="muted">Dưới đây là cách làm với một tài khoản Google mới hoàn toàn (Drive còn trống). Giao diện Google Cloud thỉnh thoảng đổi tên nút, nhưng thứ tự các bước vẫn như sau.</p>
+  <h3>Phần A. Tạo Google OAuth Client ID <span class="muted">(làm 1 lần trên máy tính)</span></h3>
+  <h4>Bước 1. Tạo dự án</h4>
+  <ol><li>Đăng nhập tài khoản Google mới, mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">https://console.cloud.google.com/</a></li>
+    <li>Lần đầu vào, chọn quốc gia và đồng ý điều khoản. <b>Không cần</b> nhập thẻ thanh toán: Google Drive API miễn phí.</li>
+    <li>Bấm ô chọn dự án ở góc trên bên trái → <b>New Project (Dự án mới)</b> → đặt tên, ví dụ <code>VocabNote</code> → <b>Create</b>.</li>
+    <li>Kiểm tra ô góc trên bên trái đang hiện đúng dự án <code>VocabNote</code>.</li></ol>
+  <h4>Bước 2. Bật Google Drive API</h4>
+  <ol><li>Menu ☰ → <b>APIs &amp; Services → Library (Thư viện)</b>.</li>
+    <li>Tìm <code>Google Drive API</code> → bấm vào → <b>Enable (Bật)</b>.</li></ol>
+  <h4>Bước 3. Thiết lập màn hình xin quyền (OAuth consent screen)</h4>
+  <p>Menu ☰ → <b>APIs &amp; Services → OAuth consent screen</b>. Trang này có thể hiện tên mới là <b>Google Auth Platform</b>. Bấm <b>Get started (Bắt đầu)</b> rồi điền:</p>
+  <ol><li><b>App information</b>: tên ứng dụng <code>VocabNote</code>, email hỗ trợ là email của bạn.</li>
+    <li><b>Audience (Đối tượng)</b>: chọn <b>External</b>.</li>
+    <li><b>Contact information</b>: email của bạn.</li>
+    <li>Đánh dấu đồng ý chính sách → <b>Create</b>.</li></ol>
+  <p>Tiếp theo, ở menu bên trái của trang này:</p>
+  <ul><li><b>Data Access → Add or remove scopes</b>: tích các quyền sau rồi <b>Update → Save</b>.
+      <ul><li><code>.../auth/drive.file</code>: chỉ cho app xem và sửa <b>các file do chính app tạo</b>, không đọc được file khác trong Drive của bạn.</li>
+        <li><code>openid</code>, <code>.../auth/userinfo.email</code>, <code>.../auth/userinfo.profile</code>: để app biết bạn đăng nhập bằng email nào.</li></ul></li>
+    <li><b>Audience</b>: chọn một trong hai cách.
+      <ul><li><b>Cách 1 (đơn giản nhất):</b> ở mục <b>Test users</b>, bấm <b>Add users</b> rồi thêm email Google của từng người sẽ dùng app (tối đa 100 người).</li>
+        <li><b>Cách 2:</b> bấm <b>Publish app</b> để ai có tài khoản Google cũng dùng được.
+          <ul><li>Vì <code>drive.file</code> là quyền thường, Google không bắt xét duyệt.</li>
+            <li>Nếu lúc đăng nhập hiện cảnh báo <i>"Google chưa xác minh ứng dụng này"</i>, bấm <b>Nâng cao → Truy cập VocabNote</b>.</li></ul></li></ul></li></ul>
+  <h4>Bước 4. Tạo Client ID</h4>
+  <ol><li>Bên trái chọn <b>Clients</b>, hoặc vào <b>APIs &amp; Services → Credentials → Create credentials → OAuth client ID</b>.</li>
+    <li><b>Application type</b>: chọn <b>Web application</b>. Tên: <code>VocabNote web</code>.</li>
+    <li><b>Authorized JavaScript origins</b> → <b>Add URI</b> → nhập chính xác:
+      <div class="copy-line"><code>${origin}</code><button type="button" class="btn sm ghost" data-copy="${origin}">${icon('check', 'sm')}Sao chép</button></div>
+      <ul><li>Không có dấu <code>/</code> ở cuối, không có đường dẫn phía sau.</li>
+        <li>Nếu muốn chạy thử trên máy, thêm một dòng <code>http://localhost:8000</code>.</li></ul></li>
+    <li><b>Authorized redirect URIs</b>: <b>để trống</b>.</li>
+    <li>Bấm <b>Create</b>. Một hộp thoại hiện <b>Client ID</b> dạng <code>123456789-abc...xyz.apps.googleusercontent.com</code>. Bấm biểu tượng sao chép.
+      <ul><li>Không cần dùng <i>Client secret</i>. App không cần mã này và <b>không bao giờ</b> dán nó vào đâu cả.</li></ul></li></ol>
+  <p class="guide-tip">⏳ Google cần <b>5 phút đến vài giờ</b> để Client ID có hiệu lực. Nếu kết nối ngay mà báo lỗi, đợi một lúc rồi thử lại.</p>
+  <h3>Phần B. Kết nối ứng dụng với Drive</h3>
+  <h4>Trên máy tính (Chrome hoặc Edge)</h4>
+  <ol><li>Mở <a href="${origin}/" target="_blank" rel="noopener">${origin}/</a>. Khung kết nối hiện lên.</li>
+    <li>Ở bước ① (file Client ID), bấm <b>Tạo file mới</b> → dán Client ID → chọn nơi lưu, ví dụ thư mục <code>Documents</code>. App lưu thành file <code>${CID_FNAME}</code>.</li>
+    <li>Bấm <b>Đưa mã này vào ô kết nối</b>.</li>
+    <li>Ở bước ②, bấm <b>Kết nối &amp; tải dữ liệu</b>. Cửa sổ đăng nhập Google hiện ra.
+      <ul><li>Chọn tài khoản có Drive mới.</li>
+        <li>Đồng ý cho VocabNote truy cập <i>"các file trong Google Drive mà ứng dụng này tạo ra"</i>.</li>
+        <li>Nếu trình duyệt chặn cửa sổ bật lên (popup), cho phép popup cho trang này rồi bấm lại.</li></ul></li>
+    <li>Vì Drive còn trống, app sẽ tự tạo:
+      <pre>Google Drive
+└── ${FOLDER}/
+    └── ${FNAME}</pre>
+      Từ đây mọi từ vựng bạn thêm sẽ tự lưu vào file này.</li></ol>
+  <p>Những lần mở sau, Chrome/Edge nhớ file Client ID. Bạn chỉ cần bấm <b>Đưa mã này vào ô kết nối</b> → <b>Kết nối &amp; tải dữ liệu</b>.</p>
+  <h4>Trên điện thoại</h4>
+  <ol><li>Chép file <code>${CID_FNAME}</code> từ máy tính sang điện thoại (Zalo, email, cáp USB…). Lưu vào thư mục <b>Download (Tải về)</b>.</li>
+    <li>Mở <a href="${origin}/" target="_blank" rel="noopener">${origin}/</a> → <b>Chọn file Client ID…</b> → chọn file đó → <b>Đưa mã này vào ô kết nối</b> → <b>Kết nối &amp; tải dữ liệu</b> → đăng nhập <b>cùng tài khoản Google</b>.</li>
+    <li>Điện thoại sẽ đọc đúng file <code>${FNAME}</code> mà máy tính đã tạo, nên dữ liệu trên hai máy là một.</li></ol>
+  <h3>Lỗi thường gặp</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Thông báo của Google</th><th>Nguyên nhân</th><th>Cách sửa</th></tr></thead>
+    <tbody>
+      <tr><td><code>origin_mismatch</code> hoặc <i>"redirect_uri_mismatch"</i></td><td>Địa chỉ ở <b>Authorized JavaScript origins</b> chưa đúng</td><td>Kiểm tra lại chính xác <code>${origin}</code>: có <code>https</code>, không có <code>/</code> cuối. Lưu lại rồi đợi vài phút.</td></tr>
+      <tr><td><i>"Access blocked: app has not completed the Google verification process"</i> hoặc <code>access_denied</code></td><td>Email đăng nhập chưa nằm trong <b>Test users</b></td><td>Thêm email đó vào <b>Audience → Test users</b>, hoặc bấm <b>Publish app</b>.</td></tr>
+      <tr><td><i>"Google hasn't verified this app"</i></td><td>App đã Publish nhưng chưa xác minh</td><td>Bấm <b>Nâng cao → Truy cập VocabNote</b>. Việc này an toàn vì đây là app của chính bạn.</td></tr>
+      <tr><td><code>invalid_client</code> hoặc <i>"The OAuth client was not found"</i></td><td>Dán thiếu hoặc thừa ký tự, hoặc Client ID mới tạo chưa có hiệu lực</td><td>Sao chép lại Client ID, hoặc đợi thêm rồi thử lại.</td></tr>
+      <tr><td>Bấm kết nối mà không có gì xảy ra</td><td>Trình duyệt chặn popup</td><td>Cho phép popup cho trang <code>${esc(location.host)}</code>.</td></tr>
+    </tbody></table></div>
+  <h3>Lưu ý</h3>
+  <ul><li><b>Đổi địa chỉ trang:</b> Client ID gắn với <b>địa chỉ trang</b>. Nếu sau này đổi tên site Netlify, phải thêm địa chỉ mới vào <i>Authorized JavaScript origins</i>. Bạn có thể ghi cả địa chỉ cũ lẫn mới để dùng song song.</li>
+    <li><b>Dùng chung Client ID:</b> một Client ID dùng chung được cho nhiều người. Mỗi người đăng nhập bằng tài khoản của mình thì dữ liệu nằm trong <b>Drive riêng của họ</b>, không ai thấy dữ liệu của người khác.</li>
+    <li><b>Chi phí:</b> toàn bộ các bước trên <b>miễn phí</b>.</li>
+    <li><b>Bảo mật:</b> giữ file <code>${CID_FNAME}</code> trên máy của bạn. Client ID không phải mật khẩu, nhưng vẫn không nên công khai.</li></ul>
+  </div>`;
+}
+function openCidGuide() {
+  let d = $('#guideDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'guideDlg'; d.className = 'dlg guide-dlg'; document.body.appendChild(d); }
+  d.innerHTML = `<div class="dlg-head"><h2>Hướng dẫn tạo Client ID &amp; kết nối Google Drive</h2><button type="button" class="icon-btn" data-close aria-label="Đóng">${icon('x')}</button></div><div class="dlg-body">${cidGuideHTML()}</div>`;
+  d.querySelector('[data-close]').onclick = () => d.close();
+  d.showModal();
+}
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-cid-guide]');
+  if (g) { e.preventDefault(); openCidGuide(); return; }
+  const c = e.target.closest('[data-copy]');
+  if (c) { e.preventDefault(); navigator.clipboard?.writeText(c.dataset.copy).then(() => toast('Đã sao chép: ' + c.dataset.copy, 'success'), () => toast('Không sao chép được, hãy chọn và sao chép thủ công')); }
+});
 /* Khung thao tác với file Client ID — dùng chung cho màn hình kết nối và Cài đặt */
 let cidForm = '';   // '' | 'new' | 'edit'
 function cidFileBox(where) {
@@ -2554,7 +2725,8 @@ function cidFileBox(where) {
       <button type="button" class="btn primary w100" data-act="cid-open">${icon('file', 'sm')}Mở file Client ID</button>`;
   } else {
     body = `${fileLine}
-      <p class="small muted">${f.state === 'error' ? `<span class="err">${esc(f.err)}</span><br>` : ''}Chọn file .txt chứa Client ID trên máy (ví dụ <b>${CID_FNAME}</b>). Chưa có file? Bấm <b>Tạo file mới</b>.</p>
+      <p class="small muted">${f.state === 'error' ? `<span class="err">${esc(f.err)}</span><br>` : ''}Chọn file .txt chứa Client ID trên máy (ví dụ <b>${CID_FNAME}</b>). Chưa có file? Bấm <b>Tạo file mới</b>.
+        Chưa có Client ID? <a href="#" data-cid-guide>Xem hướng dẫn tạo mã</a>.</p>
       <div class="cid-btns"><button type="button" class="btn primary" data-act="cid-pick">${icon('upload', 'sm')}Chọn file Client ID…</button>
         <button type="button" class="btn" data-act="cid-new">${icon('plus', 'sm')}Tạo file mới</button></div>
       ${f.legacy ? `<p class="small cid-legacy">Bản trước đang lưu một Client ID trong trình duyệt (…${esc(f.legacy.split('.')[0].slice(-4))}).
@@ -2564,8 +2736,8 @@ function cidFileBox(where) {
   if (f.state !== 'none' || f.name) links.push(`<a href="#" data-act="cid-pick">Chọn file khác</a>`);
   if (f.state === 'loaded') links.push(`<a href="#" data-act="cid-edit">Sửa mã trong file</a>`);
   if (f.state !== 'none' || f.name) links.push(`<a href="#" data-act="cid-new">Tạo file mới</a>`);
-  if (f.handle && typeof f.handle.remove === 'function') links.push(`<a href="#" class="danger" data-act="cid-delete">Xoá file</a>`);
-  if (f.name) links.push(`<a href="#" data-act="cid-forget">Quên file này</a>`);
+  if (f.name) links.push(`<a href="#" data-act="cid-forget" title="Ứng dụng không tự đọc file này nữa, file vẫn còn trên máy">Quên file này</a>`);
+  const canDel = f.handle && typeof f.handle.remove === 'function';
   const form = cidForm ? `<div class="cid-form">
       <label for="cidInput-${where}">${cidForm === 'edit' ? 'Client ID mới' : 'Dán Google OAuth Client ID'}</label>
       <div class="input-group"><input id="cidInput-${where}" class="cid-input" type="password" placeholder="xxxxxxxx.apps.googleusercontent.com" spellcheck="false" autocomplete="off" value="${esc(cidForm === 'edit' ? f.value : f.legacy)}">
@@ -2574,7 +2746,11 @@ function cidFileBox(where) {
         : CidFile.canSave ? 'Bạn sẽ chọn thư mục và tên file để lưu.' : `File <b>${CID_FNAME}</b> sẽ được lưu vào thư mục <b>Tải về (Download)</b> của máy.`}</span>
       <div class="cid-btns"><button type="button" class="btn primary" data-act="cid-save">${icon('check', 'sm')}${cidForm === 'edit' ? 'Lưu vào file' : 'Lưu thành file'}</button>
         <button type="button" class="btn ghost" data-act="cid-cancel">Huỷ</button></div></div>` : '';
-  return `<div class="cid-box">${body}${form}${links.length && !cidForm ? `<div class="cid-links">${links.join('<span aria-hidden="true">·</span>')}</div>` : ''}</div>`;
+  const manage = links.length && !cidForm ? `<details class="cid-more" ${where === 'set' ? 'open' : ''}><summary>Quản lý file Client ID</summary>
+      <div class="cid-links">${links.join('<span aria-hidden="true">·</span>')}</div>
+      ${canDel ? `<div class="cid-danger"><button type="button" class="btn sm danger-ghost" data-act="cid-delete">${icon('trash', 'sm')}Xoá file khỏi máy…</button>
+        <span class="tiny muted">Xoá vĩnh viễn, không khôi phục được</span></div>` : ''}</details>` : '';
+  return `<div class="cid-box">${body}${form}${manage}</div>`;
 }
 function refreshCidUI() {
   if (!$('#gate').classList.contains('hidden')) renderGate();
@@ -2602,8 +2778,14 @@ async function cidAction(act, el) {
         break;
       }
       case 'cid-delete': {
-        if (!confirm(`Xoá file “${CidFile.name}” khỏi máy?\nSau khi xoá, lần sau mở ứng dụng bạn cần chọn hoặc tạo file Client ID khác.`)) return;
+        const choice = await confirmCidDelete();
+        if (!choice) return;
+        if (choice === 'backup') {
+          downloadBlob(new Blob([CidFile.content(CidFile.value)], { type: 'text/plain;charset=utf-8' }), CidFile.name || CID_FNAME);
+          await sleep(600);
+        }
         const r = await CidFile.remove();
+        if (r.deleted) gatePushed = '';
         toast(r.deleted ? `Đã xoá file “${r.name}”` : `Trình duyệt không cho xoá trực tiếp. Hãy xoá “${r.name}” bằng trình quản lý tệp.`);
         break;
       }
@@ -2618,9 +2800,9 @@ async function cidAction(act, el) {
 /* =========================================================
    MÀN HÌNH KẾT NỐI GOOGLE DRIVE (khi mở ứng dụng)
    ========================================================= */
-let gatePushed = '', gateMsg = '';
+let gatePushed = '', gateMsg = '', gateAcct = 'same';
 function showGate(msg = '') {
-  gatePushed = ''; gateMsg = msg; cidForm = '';
+  gatePushed = ''; gateMsg = msg; cidForm = ''; gateAcct = 'same';
   $('#gate').classList.remove('hidden');
   document.body.classList.add('gated');
   renderGate();
@@ -2641,15 +2823,33 @@ function renderGate() {
     </div>
     <div class="gate-step ${gatePushed ? '' : 'dim'}">
       <div class="gs-title"><span class="num">2</span>Kết nối file dữ liệu trên Google Drive</div>
-      <p class="small muted gs-path">${icon('cloud', 'sm')}Drive › ${FOLDER} › ${FNAME}${back && Drive.email ? ` · ${esc(Drive.email)}` : ''}</p>
-      <input id="gateCid" class="cid-view" type="password" readonly value="${esc(gatePushed)}" placeholder="Bấm “Đưa mã này vào ô kết nối” ở bước 1" aria-label="Client ID dùng để kết nối">
+      <input id="gateCid" class="cid-view" type="password" readonly value="${esc(gatePushed)}" placeholder="Mã sẽ hiện ở đây sau bước 1" aria-label="Client ID dùng để kết nối">
+      ${(() => {
+        const known = CidAcct.get(gatePushed || CidFile.value) || Drive.email;
+        return known ? `<div class="acct-choice" role="radiogroup" aria-label="Tài khoản Google">
+            <label class="${gateAcct === 'same' ? 'on' : ''}"><input type="radio" name="gacct" value="same" ${gateAcct === 'same' ? 'checked' : ''}><span>Tiếp tục với <b>${esc(known)}</b></span></label>
+            <label class="${gateAcct === 'other' ? 'on' : ''}"><input type="radio" name="gacct" value="other" ${gateAcct === 'other' ? 'checked' : ''}><span>Dùng tài khoản Google khác</span></label></div>`
+          : `<p class="small muted">${icon('cloud', 'sm')} Bạn sẽ chọn tài khoản Google trong cửa sổ đăng nhập.</p>`;
+      })()}
       <button class="btn primary lg w100" data-act="gate-connect" ${gatePushed ? '' : 'disabled'}>${icon('cloud')}Kết nối &amp; tải dữ liệu</button>
+      <div class="gs-what small">
+        <div class="gs-path">${icon('folder', 'sm')}Google Drive › <b>${FOLDER}</b> › <b>${FNAME}</b></div>
+        <span class="muted">Ứng dụng tìm thư mục và file này trong Drive của tài khoản bạn chọn: <b>đã có</b> thì tải lên để dùng, <b>chưa có</b> thì tự tạo mới.</span>
+      </div>
     </div>
+    <div class="gate-note small"><b>ⓘ Lưu ý:</b> mỗi <b>Client ID</b> dùng với mỗi <b>tài khoản Google</b> ứng với đúng <b>1 thư mục ${FOLDER}</b> và <b>1 file ${FNAME}</b>.
+      <ul><li>Đổi tài khoản Google: ứng dụng dùng thư mục và file trong Drive của tài khoản đó (tự tạo nếu chưa có).</li>
+        <li>Đổi sang Client ID khác: ứng dụng <b>không thấy</b> file cũ (Google chỉ cho ứng dụng thấy file do chính Client ID đó tạo ra) nên sẽ tạo thư mục và file mới. Muốn dùng dữ liệu cũ, hãy dùng lại đúng Client ID cũ.</li></ul></div>
     ${back && Store.words.length ? `<button class="btn ghost w100" data-act="gate-offline">Học tạm với dữ liệu đã tải lần trước (${Store.words.length} từ)</button>` : ''}
     <div class="gate-err" id="gateErr">${esc(gateMsg)}</div>
-    <button type="button" class="link-btn" data-help-dlg>${icon('help', 'sm')}Giới thiệu &amp; hướng dẫn sử dụng</button>
+    <div class="gate-links">
+      <button type="button" class="btn ghost w100" data-cid-guide>${icon('book', 'sm')}Hướng dẫn tạo Client ID &amp; kết nối Google Drive</button>
+      <button type="button" class="link-btn" data-help-dlg>${icon('help', 'sm')}Giới thiệu &amp; hướng dẫn sử dụng</button></div>
   </div>`;
 }
+document.addEventListener('change', e => {
+  if (e.target.name === 'gacct') { gateAcct = e.target.value; $$('.acct-choice label').forEach(l => l.classList.toggle('on', l.contains(e.target))); }
+});
 function hideGate() { $('#gate').classList.add('hidden'); document.body.classList.remove('gated'); }
 function gatePush() {
   if (CidFile.state !== 'loaded' || !CidFile.value) return;
@@ -2660,8 +2860,9 @@ function gatePush() {
 async function gateConnect() {
   if (!validCid(gatePushed)) { gateMsg = 'Hãy đưa mã Client ID vào ô kết nối trước.'; renderGate(); return; }
   Sync.cid = gatePushed;
+  gateAcct = document.querySelector('input[name="gacct"]:checked')?.value || 'same';
   $('#gateErr').textContent = 'Đang kết nối…';
-  await Sync.run(true);
+  await Sync.run(true, { pick: gateAcct === 'other' || (!CidAcct.get(gatePushed) && !Drive.email) });
   if (Sync.state === 'ok') { hideGate(); if (current === 'settings') renderSettings(); else route(); }
   else if (!$('#gate').classList.contains('hidden')) { gateMsg = Sync.error || 'Chưa kết nối được. Hãy thử lại.'; $('#gateErr').textContent = gateMsg; }
 }
