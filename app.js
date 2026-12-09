@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -627,7 +627,10 @@ async function askMergeMode(text) {
      file do chính nó tạo ra).
    - Dữ liệu là 1 file JSON trong "Drive của tôi".
    ========================================================= */
-const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const SCOPES = DRIVE_SCOPE + ' openid email profile';
+const SCOPE_MSG = 'Bạn chưa cho phép VocabNote truy cập Google Drive (ô Google Drive trong cửa sổ Google chưa được tích). Bấm “Cấp quyền Google Drive & kết nối”, rồi trong cửa sổ Google hãy tích ô Google Drive (hoặc “Chọn tất cả”) và bấm Tiếp tục.';
+function scopeError() { const e = new Error(SCOPE_MSG); e.code = 'scope'; return e; }
 /* Băm Client ID (FNV-1a) để nhớ "mã này đã dùng với tài khoản nào" mà không lưu chính Client ID trong trình duyệt */
 function cidHash(cid) { let h = 0x811c9dc5; for (const ch of String(cid || '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); }
 const CidAcct = {
@@ -651,6 +654,7 @@ const Drive = {
   },
   hasToken() { return !!this.token && this.exp > Date.now() + 30e3; },
   gisReady() { return !!(window.google && google.accounts && google.accounts.oauth2); },
+  needConsent: false,   // lần trước Google chưa cấp quyền Drive → lần sau buộc hiện lại màn hình xin quyền
   async getToken(interactive, pick = false) {
     // Token cấp cho Client ID khác, hoặc người dùng muốn chọn tài khoản khác → xin token mới
     if (this.token && (pick || (Sync.cid && this.tokCid && this.tokCid !== cidHash(Sync.cid)))) { this.token = null; this.exp = 0; localStorage.removeItem('vn.tok'); }
@@ -665,6 +669,12 @@ const Drive = {
         client_id: cid, scope: SCOPES,
         callback: r => {
           if (r.error) { reject(new Error(r.error_description || r.error)); return; }
+          // Màn hình xin quyền của Google có ô tích cho từng quyền: nếu ô Google Drive không được tích,
+          // token chỉ đọc được email → báo rõ và lần sau buộc Google hỏi lại quyền Drive.
+          const granted = google.accounts.oauth2.hasGrantedAllScopes
+            ? google.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE)
+            : String(r.scope || '').split(' ').includes(DRIVE_SCOPE);
+          this.needConsent = !granted;
           this.token = r.access_token;
           this.exp = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
           this.tokCid = cidHash(cid);
@@ -675,13 +685,22 @@ const Drive = {
           e?.type === 'popup_failed_to_open' ? 'Trình duyệt chặn cửa sổ đăng nhập. Hãy cho phép popup rồi thử lại.' : (e?.message || 'Đăng nhập thất bại')))
       });
       const hint = CidAcct.get(cid) || this.email;
-      client.requestAccessToken(pick ? { prompt: 'select_account' } : { prompt: Sync.connected() && hint ? '' : 'select_account', login_hint: hint || undefined });
+      const consent = this.needConsent;
+      client.requestAccessToken(pick ? { prompt: consent ? 'select_account consent' : 'select_account' }
+        : { prompt: consent ? 'consent' : (Sync.connected() && hint ? '' : 'select_account'), login_hint: hint || undefined });
     });
   },
   async api(url, opts = {}) {
     const tok = await this.getToken(false);
     const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + tok } });
     if (r.status === 401) { this.token = null; localStorage.removeItem('vn.tok'); const e = new Error('Phiên đăng nhập hết hạn'); e.code = 'auth'; throw e; }
+    if (r.status === 403) {
+      const txt = await r.text();
+      if (/insufficient|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions/i.test(txt)) {
+        this.token = null; this.exp = 0; localStorage.removeItem('vn.tok'); this.needConsent = true; throw scopeError();
+      }
+      const e = new Error(`Google Drive từ chối truy cập (403): ${txt.slice(0, 160)}`); e.status = 403; throw e;
+    }
     if (!r.ok) { const e = new Error(`Google Drive lỗi ${r.status}: ${(await r.text()).slice(0, 160)}`); e.status = r.status; throw e; }
     return r;
   },
@@ -787,6 +806,12 @@ const Sync = {
     try {
       await Drive.getToken(interactive, !!opts.pick);
       Drive.created = { folder: false, file: false };
+      if (Drive.needConsent) {
+        // vẫn ghi nhớ email để lần sau gợi ý đúng tài khoản, rồi dừng lại với hướng dẫn rõ ràng
+        try { const p = await Drive.profile(); if (p.email && !Drive.email) localStorage.setItem('vn.email', p.email); if (p.email) CidAcct.set(this.cid, p.email); } catch { /* ignore */ }
+        Drive.token = null; Drive.exp = 0; localStorage.removeItem('vn.tok');
+        throw scopeError();
+      }
       if (interactive) {
         // Kiểm tra tài khoản Google vừa đăng nhập (người dùng có thể chọn tài khoản khác trong cửa sổ Google)
         const prof = await Drive.profile();
@@ -863,6 +888,7 @@ const Sync = {
     } catch (e) {
       if (e.code === 'auth') this.setState('auth');
       else if (e.code === 'cancel') { this.setState(this.connected() ? 'auth' : 'off', e.message); if (interactive) toast(e.message); }
+      else if (e.code === 'scope') { this.setState(this.connected() ? 'auth' : 'off', e.message); if (interactive && $('#gate').classList.contains('hidden')) { toast(e.message, 'error'); showGate(e.message); } }
       else { console.error(e); this.setState('error', e.message); if (interactive) toast(e.message, 'error'); }
     } finally {
       this.busy = false;
@@ -2831,7 +2857,8 @@ function renderGate() {
             <label class="${gateAcct === 'other' ? 'on' : ''}"><input type="radio" name="gacct" value="other" ${gateAcct === 'other' ? 'checked' : ''}><span>Dùng tài khoản Google khác</span></label></div>`
           : `<p class="small muted">${icon('cloud', 'sm')} Bạn sẽ chọn tài khoản Google trong cửa sổ đăng nhập.</p>`;
       })()}
-      <button class="btn primary lg w100" data-act="gate-connect" ${gatePushed ? '' : 'disabled'}>${icon('cloud')}Kết nối &amp; tải dữ liệu</button>
+      <button class="btn primary lg w100" data-act="gate-connect" ${gatePushed ? '' : 'disabled'}>${icon('cloud')}${Drive.needConsent ? 'Cấp quyền Google Drive &amp; kết nối' : 'Kết nối &amp; tải dữ liệu'}</button>
+      ${Drive.needConsent || !Sync.connected() ? `<p class="gs-consent small ${Drive.needConsent ? 'warn' : ''}">☑️ Trong cửa sổ Google, hãy <b>tích ô Google Drive</b> (hoặc <b>Chọn tất cả</b>) rồi bấm <b>Tiếp tục</b>. Nếu bỏ trống ô này, ứng dụng không lưu được dữ liệu.</p>` : ''}
       <div class="gs-what small">
         <div class="gs-path">${icon('folder', 'sm')}Google Drive › <b>${FOLDER}</b> › <b>${FNAME}</b></div>
         <span class="muted">Ứng dụng tìm thư mục và file này trong Drive của tài khoản bạn chọn: <b>đã có</b> thì tải lên để dùng, <b>chưa có</b> thì tự tạo mới.</span>
@@ -2864,7 +2891,11 @@ async function gateConnect() {
   $('#gateErr').textContent = 'Đang kết nối…';
   await Sync.run(true, { pick: gateAcct === 'other' || (!CidAcct.get(gatePushed) && !Drive.email) });
   if (Sync.state === 'ok') { hideGate(); if (current === 'settings') renderSettings(); else route(); }
-  else if (!$('#gate').classList.contains('hidden')) { gateMsg = Sync.error || 'Chưa kết nối được. Hãy thử lại.'; $('#gateErr').textContent = gateMsg; }
+  else if (!$('#gate').classList.contains('hidden')) {
+    gateMsg = Sync.error || 'Chưa kết nối được. Hãy thử lại.';
+    if (Drive.needConsent) { gateAcct = 'same'; renderGate(); }   // hiện nút “Cấp quyền Google Drive & kết nối”
+    else $('#gateErr').textContent = gateMsg;
+  }
 }
 /* =========================================================
    KHỞI ĐỘNG
