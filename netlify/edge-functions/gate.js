@@ -8,7 +8,13 @@ import { COOKIE, getCookie, readSession, signSession, setCookieHeader, clearCook
 import { getSecret, getUser, putUser, deleteUser, listUsers, listRequests, addRequest, deleteRequest, normEmail, validEmail } from '../gate/db.js';
 import { loginPage, setupPage, adminPage } from '../gate/pages.js';
 
-const env = name => (globalThis.Netlify?.env?.get(name) ?? '').trim();
+// Đọc biến môi trường Netlify; dự phòng bằng Deno.env nếu Netlify.env không trả về giá trị
+const env = name => {
+  let v = '';
+  try { v = globalThis.Netlify?.env?.get(name) ?? ''; } catch { /* ignore */ }
+  if (!v) { try { v = globalThis.Deno?.env?.get(name) ?? ''; } catch { /* ignore */ } }
+  return String(v).trim();
+};
 const PUBLIC_PATHS = ['/login', '/api/auth/login', '/api/auth/logout'];
 
 function cfg() {
