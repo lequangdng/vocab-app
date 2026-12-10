@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.7)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.8)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -80,6 +80,20 @@ Sau khi lật thẻ, bạn tự chấm xem mình nhớ từ đến đâu. Ứng 
 | 🤩 **Dễ (4)** | Nhớ ngay lập tức, rất chắc chắn | Khoảng cách ôn tăng nhanh nhất |
 
 Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau thế nào?** để xem giải thích. Trên máy tính có thể bấm phím 1–4.
+
+## Học từ vựng qua hình ảnh, video (Học → Học từ vựng qua hình ảnh, video)
+- **Thông tin từ**: phiên âm, các nghĩa, đồng nghĩa / trái nghĩa, câu ví dụ. Có nút đọc, đọc chậm, thu âm và so sánh.
+- **Mỗi nghĩa một hình**: mỗi dòng trong ô *Nghĩa* là một nghĩa. Ảnh có thể lấy từ:
+  - kho ảnh giấy phép mở **Openverse** hoặc **Wikimedia Commons** (miễn phí, không cần khoá API);
+  - link ảnh `https://` do bạn dán vào;
+  - ảnh tải từ máy hoặc chụp bằng điện thoại. Ảnh này được thu nhỏ còn 480px rồi lưu ngay trong file dữ liệu.
+- Hình được lưu trong trường `pics` của từ, trong `vocab-data.json` trên Google Drive.
+- **Đặt câu theo hình**: gõ phím, viết tay hoặc nói. Sau đó có thể:
+  - kiểm tra ngữ pháp (LanguageTool) và xem phân tích cách dùng từ;
+  - dịch nghĩa câu bằng Google Dịch (dự phòng: MyMemory). Bản dịch sửa lại được;
+  - thu âm và so sánh với giọng đọc chuẩn;
+  - lưu câu cùng bản dịch làm câu ví dụ.
+- **Video**: nút mở **YouGlish** (theo giọng Anh-Mỹ / Anh-Anh trong Cài đặt) và **YouTube** (nghĩa, cách phát âm, câu ví dụ).
 
 ## Đặt câu với từ vựng (Học → Luyện dùng từ trong câu)
 Chọn một từ trong sổ, rồi đặt câu bằng một trong 3 cách:
@@ -206,6 +220,7 @@ Sau đó mở http://localhost:8000. `dev-server.py` có sẵn đường chuyể
 ```
 vocab-app/
 ├── index.html, styles.css, app.js   giao diện và logic chính
+├── visual.js                        học từ vựng qua hình ảnh & video
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        email liên hệ ở chân trang (không chứa Client ID)
 ├── _redirects                       Netlify: chuyển tiếp /vdict/ → vdict.com (tra từ điển)

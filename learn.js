@@ -925,6 +925,12 @@ function helpHTML() {
         <tr><td class="t2">🙂 Nhớ</td><td>Nhớ đúng sau một chút suy nghĩ</td><td>Hẹn ôn lại theo nhịp bình thường (lựa chọn phổ biến nhất)</td></tr>
         <tr><td class="t3">🤩 Dễ</td><td>Nhớ ngay, rất chắc chắn</td><td>Khoảng cách tăng nhanh, lâu sau mới hỏi lại</td></tr></tbody></table>
       <p class="small muted">Dòng chữ nhỏ dưới mỗi nút cho biết khi nào từ quay lại. Trên máy tính có thể nhấn phím 1–4. Các kiểu trắc nghiệm, gõ từ, nghe &amp; chép thì ứng dụng tự chấm.</p></details>
+    <details><summary>Học từ vựng qua hình ảnh, video</summary>
+      <p>Vào <b>Học</b>, chọn từ cần học ở mục <i>Học từ nào?</i>, rồi bấm <b>Học từ vựng qua hình ảnh, video</b>. Mỗi từ có:</p>
+      <ul><li><b>Thông tin từ</b>: phiên âm, các nghĩa, đồng nghĩa / trái nghĩa, câu ví dụ; nút đọc, đọc chậm và <b>Thu âm</b> để so sánh với giọng chuẩn.</li>
+        <li><b>Hình ảnh theo từng nghĩa</b> (mỗi dòng nghĩa trong sổ từ là một nghĩa): bấm <b>Tìm hình</b> để chọn ảnh từ kho ảnh miễn phí (Openverse, Wikimedia Commons). Thêm từ tiếng Anh vào ô tìm cho đúng nghĩa, ví dụ “river bank”. Cũng có thể dán link ảnh hoặc tải ảnh từ máy / chụp ảnh. Hình được lưu cùng sổ từ trên Google Drive.</li>
+        <li><b>Đặt câu theo hình</b>: chọn một hình, nhìn hình rồi đặt câu bằng <b>Gõ phím</b>, <b>Viết tay</b> hoặc <b>Nói</b>. Bấm <b>Kiểm tra câu</b> để xem lỗi ngữ pháp, chính tả, cách dùng từ trong câu và bản dịch tiếng Việt. Bấm <b>Thu âm</b> rồi <b>So sánh</b> để luyện đọc câu. Câu tốt có thể <b>Lưu làm câu ví dụ</b> (kèm bản dịch).</li>
+        <li><b>Video</b>: <b>YouGlish</b> cho nghe từ trong hàng nghìn video thật; các nút <b>YouTube</b> mở video về nghĩa, cách phát âm và câu ví dụ.</li></ul></details>
     <details><summary>Đặt câu với từ vựng</summary>
       <p>Trong mục <b>Học</b>, chọn <b>Đặt câu với từ vựng</b>. Ứng dụng đưa ra một từ; bạn đặt câu bằng 1 trong 3 cách:</p>
       <ul><li><b>Gõ phím</b>: gõ thẳng vào ô <i>Câu của bạn</i>.</li>

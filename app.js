@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -178,6 +178,13 @@ function normalizeWord(w) {
   out.stats = { ...b.stats, ...(w.stats || {}) };
   out.examples = Array.isArray(w.examples) ? w.examples.map(e => typeof e === 'string' ? { en: e, vi: '', gr: '' } : { en: e.en || '', vi: e.vi || '', gr: e.gr || '' }).filter(e => e.en) : [];
   for (const k of ['word', 'ipa', 'pos', 'meaning', 'notes', 'synonyms', 'antonyms', 'tags']) out[k] = String(out[k] ?? '');
+  // Hình minh hoạ cho từng nghĩa (Học qua hình ảnh): chỉ giữ link https hoặc ảnh nhỏ dạng data:image
+  out.pics = (Array.isArray(w.pics) ? w.pics : []).filter(p => p && typeof p === 'object' && /^(https:\/\/|data:image\/)/i.test(String(p.url || '')) && String(p.url).length < 400000)
+    .slice(0, 20).map(p => { const o = { sense: String(p.sense ?? ''), i: Number.isInteger(+p.i) ? +p.i : 0, url: String(p.url) };
+      for (const k of ['thumb', 'title', 'by', 'lic', 'link', 'src']) if (p[k]) o[k] = String(p[k]).slice(0, 600);
+      if (o.thumb && !/^https:\/\//i.test(o.thumb)) delete o.thumb;
+      if (o.link && !/^https?:\/\//i.test(o.link)) delete o.link;
+      return o; });
   if (!out.id) out.id = uid();
   out.updatedAt = +out.updatedAt || Date.now();
   out.createdAt = +out.createdAt || out.updatedAt;
@@ -547,12 +554,12 @@ const accuracy = w => w.stats.reviews ? Math.round(100 * w.stats.correct / w.sta
    ========================================================= */
 const FOLDER = 'Vocab-app-folder', FNAME = 'vocab-data.json';
 const FILE_GUIDE = 'File dữ liệu VocabNote. Có thể mở và sửa bằng trình soạn thảo văn bản (Notepad, TextEdit, VS Code…), nhớ lưu dạng UTF-8. ' +
-  'Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "...", "gr": "phân tích ngữ pháp"}], "tags"). ' +
+  'Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "...", "gr": "phân tích ngữ pháp"}], "tags", "pics": hình minh hoạ cho từng nghĩa). ' +
   'Giữ nguyên "id" của các từ đã có. Xoá một mục trong "words" để xoá từ đó. Ứng dụng tự nhận thay đổi khi bạn lưu file.';
 
 function orderedWord(w) {
   return { word: w.word, ipa: w.ipa, pos: w.pos, meaning: w.meaning, notes: w.notes, synonyms: w.synonyms, antonyms: w.antonyms,
-    examples: w.examples, tags: w.tags, starred: w.starred, learned: w.learned,
+    examples: w.examples, tags: w.tags, starred: w.starred, learned: w.learned, ...(w.pics?.length ? { pics: w.pics } : {}),
     id: w.id, createdAt: w.createdAt, updatedAt: w.updatedAt, srs: w.srs, stats: w.stats };
 }
 function fileObject() {
@@ -560,7 +567,7 @@ function fileObject() {
     words: Store.words.map(orderedWord), deleted: Store.data.deleted, log: Store.data.log };
 }
 const fileText = () => JSON.stringify(fileObject(), null, 2);
-const wordSig = w => JSON.stringify([w.word, w.ipa, w.pos, w.meaning, w.notes, w.synonyms, w.antonyms, w.examples, w.tags, !!w.starred, !!w.learned, w.srs, w.stats]);
+const wordSig = w => JSON.stringify([w.word, w.ipa, w.pos, w.meaning, w.notes, w.synonyms, w.antonyms, w.examples, w.tags, !!w.starred, !!w.learned, w.srs, w.stats, w.pics || []]);
 
 /* Đưa nội dung một file dữ liệu vào sổ.
    mode: 'sync'    – file là bản chính; thay đổi chưa ghi trên máy được giữ lại
@@ -1611,6 +1618,7 @@ function renderStudy() {
       <button class="mode" data-mode="type"><div class="ic c3">${icon('keyboard')}</div><div><b>Gõ từ</b><span>Xem nghĩa và gõ lại từ tiếng Anh cho đúng chính tả.</span></div></button>
       <button class="mode" data-mode="listen"><div class="ic c5">${icon('headphones')}</div><div><b>Nghe & chép</b><span>Nghe máy đọc rồi gõ lại từ bạn nghe được.</span></div></button>
       <button class="mode" data-mode="write"><div class="ic c4">${icon('pen')}</div><div><b>Luyện viết tay</b><span>Viết từ bằng ngón tay / bút trên màn hình.</span></div></button>
+      <button class="mode" data-mode="visual"><div class="ic c8">${icon('image')}</div><div><b>Học từ vựng qua hình ảnh, video</b><span>Mỗi nghĩa một hình. Đặt câu theo hình (gõ, viết tay, nói), dịch nghĩa, thu âm so sánh, kiểm tra ngữ pháp, xem video YouGlish / YouTube.</span></div></button>
     </div>
     <h3 class="sec-title">Luyện dùng từ trong câu</h3>
     <div class="mode-grid">
@@ -1632,6 +1640,7 @@ function startSession(mode, ids) {
     return;
   }
   if (mode === 'write') { Write.ids = ids; Write.idx = 0; go('write'); return; }
+  if (mode === 'visual') { visStart(ids); return; }
   if ((mode === 'quiz') && Store.words.length < 2) { toast('Cần ít nhất 2 từ trong sổ để làm trắc nghiệm.'); return; }
   Object.assign(Study, { active: true, mode, ids, idx: 0, correct: 0, wrong: 0, wrongIds: [], requeued: {}, revealed: false, answered: null, opts: null, dir: null, hint: false, total: ids.length });
   if (current !== 'study') go('study'); else renderSession();

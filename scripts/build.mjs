@@ -2,7 +2,7 @@
 // Mã server (netlify/), package.json… không nằm trong dist/ nên không bị phát công khai.
 import { cpSync, mkdirSync, existsSync } from 'node:fs';
 
-const FILES = ['index.html', 'styles.css', 'app.js', 'learn.js', 'config.js', 'sw.js', 'manifest.webmanifest', '_redirects', 'icons', 'vendor'];
+const FILES = ['index.html', 'styles.css', 'app.js', 'learn.js', 'visual.js', 'config.js', 'sw.js', 'manifest.webmanifest', '_redirects', 'icons', 'vendor'];
 mkdirSync('dist', { recursive: true });
 for (const f of FILES) {
   if (!existsSync(f)) throw new Error('Thiếu file: ' + f);
