@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.10.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -125,8 +125,7 @@ const DEFAULT_SETTINGS = {
   autoSync: true,
   accent: 'en-US', voiceURI: '', rate: 0.9, autoSpeak: true,
   theme: 'auto', sessionSize: 20, newPerSession: 10, dailyGoal: 20,
-  studySource: 'due', direction: 'en-vi',
-  pins: []          // các tính năng được ghim vào menu (xem PINS)
+  studySource: 'due', direction: 'en-vi'
 };
 
 const Store = {
@@ -135,9 +134,17 @@ const Store = {
     try { this.data = JSON.parse(localStorage.getItem('vn.data')); } catch { this.data = null; }
     if (!this.data || !Array.isArray(this.data.words)) this.data = emptyData();
     this.data.deleted ||= {}; this.data.log ||= {};
+    this.data.prefs = normPrefs(this.data.prefs);
     this.data.words = this.data.words.map(normalizeWord);
     try { this.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem('vn.settings') || '{}') }; }
     catch { this.settings = { ...DEFAULT_SETTINGS }; }
+    // v1.9 lưu ghim trong trình duyệt (dùng chung 2 kiểu màn hình) → chuyển sang dữ liệu đồng bộ Drive
+    if (Array.isArray(this.settings.pins)) {
+      const old = this.settings.pins.filter(k => typeof k === 'string');
+      if (old.length) for (const d of PIN_DEVS) if (!this.data.prefs.pins[d].at) this.data.prefs.pins[d] = { list: old, at: Date.now() };
+      this.settings = Object.fromEntries(Object.entries(this.settings).filter(([k]) => k !== 'pins'));
+      this.saveSettings(); this.persist();
+    }
   },
   persist() { try { localStorage.setItem('vn.data', JSON.stringify(this.data)); } catch (e) { toast('Không lưu được dữ liệu: bộ nhớ trình duyệt đầy?', 'error'); } },
   save(sync = true) { this.persist(); updateBadges(); if (sync) Sync.schedule(); },
@@ -162,7 +169,19 @@ const Store = {
     d[field] = (d[field] || 0) + n;
   }
 };
-function emptyData() { return { version: 1, words: [], deleted: {}, log: {} }; }
+function emptyData() { return { version: 1, words: [], deleted: {}, log: {}, prefs: normPrefs() }; }
+/* Tuỳ chọn được đồng bộ qua Google Drive (nằm trong vocab-data.json).
+   pins.desktop: tính năng ghim ở menu trái (máy tính) · pins.mobile: ghim ở thanh dưới (điện thoại)
+   Mỗi danh sách có mốc thời gian "at": khi gộp, danh sách sửa sau cùng được giữ. */
+const PIN_DEVS = ['desktop', 'mobile'];
+function normPrefs(p) {
+  const one = x => ({ list: [...new Set((Array.isArray(x?.list) ? x.list : []).filter(k => typeof k === 'string' && /^[\w-]{1,24}$/.test(k)))].slice(0, 30), at: +x?.at || 0 });
+  return { pins: Object.fromEntries(PIN_DEVS.map(d => [d, one(p?.pins?.[d])])) };
+}
+function mergePrefs(a, b) {
+  const A = normPrefs(a), B = normPrefs(b);
+  return { pins: Object.fromEntries(PIN_DEVS.map(d => [d, B.pins[d].at > A.pins[d].at ? B.pins[d] : A.pins[d]])) };
+}
 
 function blankWord() {
   const now = Date.now();
@@ -228,11 +247,11 @@ function mergeData(a, b) {
   // bỏ các dấu xoá quá 180 ngày
   const cutoff = Date.now() - 180 * DAY;
   for (const k of Object.keys(deleted)) if (deleted[k] < cutoff) delete deleted[k];
-  return { version: 1, words, deleted, log };
+  return { version: 1, words, deleted, log, prefs: mergePrefs(a.prefs, b.prefs) };
 }
 function signature(d) {
   return d.words.map(w => w.id + ':' + w.updatedAt).sort().join('|') + '#' +
-    Object.keys(d.deleted || {}).sort().join(',') + '#' + JSON.stringify(Object.entries(d.log || {}).sort());
+    Object.keys(d.deleted || {}).sort().join(',') + '#' + JSON.stringify(Object.entries(d.log || {}).sort()) + '#' + JSON.stringify(normPrefs(d.prefs));
 }
 
 /* =========================================================
@@ -555,7 +574,7 @@ const accuracy = w => w.stats.reviews ? Math.round(100 * w.stats.correct / w.sta
    ========================================================= */
 const FOLDER = 'Vocab-app-folder', FNAME = 'vocab-data.json';
 const FILE_GUIDE = 'File dữ liệu VocabNote. Có thể mở và sửa bằng trình soạn thảo văn bản (Notepad, TextEdit, VS Code…), nhớ lưu dạng UTF-8. ' +
-  'Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "...", "gr": "phân tích ngữ pháp"}], "tags", "pics": hình minh hoạ cho từng nghĩa). ' +
+  '"prefs.pins": các tính năng được ghim vào menu (desktop = máy tính, mobile = điện thoại). Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "...", "gr": "phân tích ngữ pháp"}], "tags", "pics": hình minh hoạ cho từng nghĩa). ' +
   'Giữ nguyên "id" của các từ đã có. Xoá một mục trong "words" để xoá từ đó. Ứng dụng tự nhận thay đổi khi bạn lưu file.';
 
 function orderedWord(w) {
@@ -565,7 +584,7 @@ function orderedWord(w) {
 }
 function fileObject() {
   return { app: 'VocabNote', format: 1, guide: FILE_GUIDE, savedAt: new Date().toISOString(), appVersion: APP_VERSION,
-    words: Store.words.map(orderedWord), deleted: Store.data.deleted, log: Store.data.log };
+    words: Store.words.map(orderedWord), deleted: Store.data.deleted, log: Store.data.log, prefs: normPrefs(Store.data.prefs) };
 }
 const fileText = () => JSON.stringify(fileObject(), null, 2);
 const wordSig = w => JSON.stringify([w.word, w.ipa, w.pos, w.meaning, w.notes, w.synonyms, w.antonyms, w.examples, w.tags, !!w.starred, !!w.learned, w.srs, w.stats, w.pics || []]);
@@ -614,6 +633,11 @@ function adoptFile(j, mode = 'union') {
   for (const [d, v] of Object.entries(j.log || {})) {
     const t = (Store.data.log[d] ||= {});
     for (const [f, n] of Object.entries(v || {})) t[f] = Math.max(t[f] || 0, +n || 0);
+  }
+  if (j && !Array.isArray(j) && j.prefs) {
+    const before = JSON.stringify(Store.data.prefs);
+    Store.data.prefs = mode === 'replace' ? mergePrefs(normPrefs(), j.prefs) : mergePrefs(Store.data.prefs, j.prefs);
+    if (JSON.stringify(Store.data.prefs) !== before) changed++;
   }
   Store.data.words.sort((a, b) => b.createdAt - a.createdAt);
   if (changed) { Store.persist(); updateBadges(); onDataChangedExternally(); Sync.schedule(); }
@@ -685,7 +709,8 @@ const CidAcct = {
 /* Có thay đổi trên máy chưa kịp đồng bộ lên Drive không? */
 function localDirty() {
   const last = Sync.lastSync; if (!last) return Store.words.length > 0;
-  return Store.words.some(w => (w.updatedAt || 0) > last + 1000) || Object.values(Store.data.deleted || {}).some(t => t > last + 1000);
+  return Store.words.some(w => (w.updatedAt || 0) > last + 1000) || Object.values(Store.data.deleted || {}).some(t => t > last + 1000)
+    || PIN_DEVS.some(d => (Store.data.prefs?.pins?.[d]?.at || 0) > last + 1000);
 }
 const Drive = {
   token: null, exp: 0, tokCid: '', created: { folder: false, file: false },
@@ -908,13 +933,13 @@ const Sync = {
         const merge = confirm(`Google Drive của bạn đã có ${remote.words.length} từ, máy này đang có ${Store.words.length} từ.\n\n• OK: GỘP hai nguồn\n• Huỷ: chỉ dùng dữ liệu trên Google Drive (bỏ dữ liệu đang có trên máy này)`);
         if (!merge) Store.data = emptyData();
       }
-      const base = { words: Store.words, deleted: Store.data.deleted, log: Store.data.log };
+      const base = { words: Store.words, deleted: Store.data.deleted, log: Store.data.log, prefs: Store.data.prefs };
       const merged = remote && Array.isArray(remote.words) ? mergeData(base, remote) : mergeData(base, emptyData());
-      const remoteSig = remote && Array.isArray(remote.words) ? signature({ words: remote.words, deleted: remote.deleted || {}, log: remote.log || {} }) : '';
+      const remoteSig = remote && Array.isArray(remote.words) ? signature({ words: remote.words, deleted: remote.deleted || {}, log: remote.log || {}, prefs: remote.prefs }) : '';
       const mergedSig = signature(merged);
       if (mergedSig !== remoteSig || remote?._forceUpload) {
         const payload = { app: 'VocabNote', format: 1, guide: FILE_GUIDE, savedAt: new Date().toISOString(), appVersion: APP_VERSION,
-          words: merged.words.map(orderedWord), deleted: merged.deleted, log: merged.log };
+          words: merged.words.map(orderedWord), deleted: merged.deleted, log: merged.log, prefs: merged.prefs };
         if (id) await Drive.update(id, payload); else id = await Drive.create(payload);
       }
       for (const x of extras) await Drive.trash(x).catch(() => {});
@@ -971,7 +996,7 @@ function renderSyncUI() {
 }
 
 function onDataChangedExternally() {
-  updateBadges();
+  buildNav(); updateNavActive(); updateBadges();   // danh sách ghim có thể vừa đổi từ máy khác
   if ($('#editor').open || $('#detail').open) return;
   if (current === 'list') renderListItems();
   else if (current === 'stats') renderStats();
@@ -991,7 +1016,8 @@ const VIEWS = {
 };
 /* ---------- Ghim tính năng vào menu ----------
    Mỗi thẻ trong Học & ôn tập có nút ghim; tính năng đã ghim hiện thêm ở menu trái (máy tính) / thanh dưới (điện thoại).
-   Danh sách ghim lưu trong Cài đặt của trình duyệt (vn.settings.pins), giữ nguyên khi thoát ra và mở lại. */
+   Danh sách ghim lưu trong dữ liệu (Store.data.prefs) và đồng bộ qua Google Drive, tách riêng máy tính / điện thoại.
+   "Điện thoại" = màn hình hẹp có thanh menu dưới (≤ 860px), "máy tính" = màn hình rộng có menu trái. */
 function pinFeatures() {
   const F = {
     flash: { label: 'Thẻ ghi nhớ', short: 'Thẻ nhớ', icon: 'cards', run: () => startSession('flash'), on: () => current === 'study' && Study.active && Study.mode === 'flash' },
@@ -1007,7 +1033,10 @@ function pinFeatures() {
     F['g-' + k] = { label: g.name, short: g.name.replace(/ từ vựng$/, '').replace('Nghe & chọn nghĩa', 'Nghe chọn'), icon: g.icon, run: () => startGame(k), on: () => current === 'games' && Games.cur === k };
   return F;
 }
-const pinList = () => { const F = pinFeatures(); return (Store.settings.pins || []).filter(k => F[k]); };
+const MOBILE_MQ = window.matchMedia('(max-width:860px)');
+const pinDev = () => MOBILE_MQ.matches ? 'mobile' : 'desktop';
+const PIN_DEV_NAME = { desktop: 'máy tính', mobile: 'điện thoại' };
+const pinList = (dev = pinDev()) => { const F = pinFeatures(); return (Store.data.prefs?.pins?.[dev]?.list || []).filter(k => F[k]); };
 const isPinned = k => pinList().includes(k);
 function pinBtn(k, label) {
   const on = isPinned(k);
@@ -1015,14 +1044,19 @@ function pinBtn(k, label) {
 }
 function togglePin(k) {
   const F = pinFeatures(); if (!F[k]) return;
-  const pins = pinList();
+  const dev = pinDev(), pins = pinList(dev);
   const on = !pins.includes(k);
-  Store.settings.pins = on ? [...pins, k] : pins.filter(x => x !== k);
-  Store.saveSettings();
+  Store.data.prefs = normPrefs(Store.data.prefs);
+  Store.data.prefs.pins[dev] = { list: on ? [...pins, k] : pins.filter(x => x !== k), at: Date.now() };
+  Store.save(true);   // lưu trên máy + đồng bộ lên Google Drive
   buildNav(); updateNavActive(); updateBadges();
   $$(`[data-pin="${k}"]`).forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.title = on ? 'Bỏ ghim khỏi menu' : 'Ghim vào menu để mở nhanh'; });
-  toast(on ? `Đã ghim “${F[k].label}” vào menu` : `Đã bỏ ghim “${F[k].label}”`, on ? 'success' : '');
+  toast(on ? `Đã ghim “${F[k].label}” vào menu ${PIN_DEV_NAME[dev]}` : `Đã bỏ ghim “${F[k].label}” khỏi menu ${PIN_DEV_NAME[dev]}`, on ? 'success' : '');
 }
+// Xoay / thu nhỏ cửa sổ qua mốc 860px → nút ghim trên thẻ đổi theo danh sách của kiểu màn hình mới
+MOBILE_MQ.addEventListener?.('change', () => {
+  $$('.pin-btn[data-pin]').forEach(b => { const on = isPinned(b.dataset.pin); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+});
 function updateNavActive() {
   const F = pinFeatures();
   let pinOn = false;
@@ -1033,12 +1067,12 @@ function updateNavActive() {
 function buildNav() {
   const btn = ([k, v]) => `<button type="button" data-nav="${k}">${icon(v.icon)}<span>${v.label}</span>${k === 'study' ? '<span class="count hidden"></span>' : ''}</button>`;
   const items = Object.entries(VIEWS).filter(([, v]) => v.nav !== false);
-  const F = pinFeatures(), pins = pinList();
+  const F = pinFeatures(), pins = pinList('desktop'), mpins = pinList('mobile');
   $('#sideNav').innerHTML = items.map(btn).join('') + (pins.length ? `<div class="nav-sep">${icon('pin', 'sm')}Đã ghim</div>` +
     pins.map(k => `<div class="nav-pin"><button type="button" data-pin-go="${k}">${icon(F[k].icon)}<span>${esc(F[k].label)}</span></button><button type="button" class="unpin" data-pin="${k}" title="Bỏ ghim" aria-label="Bỏ ghim ${esc(F[k].label)}">${icon('x', 'sm')}</button></div>`).join('') : '');
   $('#bottomNav').innerHTML = items.filter(([, v]) => v.nav !== 'side').map(btn).join('') +
-    pins.map((k, i) => `<button type="button" class="pinned ${i ? '' : 'first'}" data-pin-go="${k}">${icon(F[k].icon)}<span>${esc(F[k].short)}</span></button>`).join('');
-  $('#bottomNav').classList.toggle('has-pins', pins.length > 0);
+    mpins.map((k, i) => `<button type="button" class="pinned ${i ? '' : 'first'}" data-pin-go="${k}">${icon(F[k].icon)}<span>${esc(F[k].short)}</span></button>`).join('');
+  $('#bottomNav').classList.toggle('has-pins', mpins.length > 0);
   $('#addBtn').innerHTML = icon('plus') + 'Thêm từ';
   $('#fab').innerHTML = icon('plus');
 }

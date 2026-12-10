@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.9)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.10)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -87,7 +87,8 @@ Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau
 - Mỗi thẻ trong **Học & ôn tập** có nút **ghim**. Tính năng đã ghim hiện thêm:
   - ở menu trái (máy tính), có dấu × để bỏ ghim;
   - ở thanh dưới (điện thoại); nếu nhiều mục thì vuốt ngang.
-- Danh sách ghim lưu trong trình duyệt của từng máy (`vn.settings.pins`), giữ nguyên khi thoát ra và mở lại.
+- **Máy tính và điện thoại có danh sách ghim riêng.** "Điện thoại" là màn hình hẹp (≤ 860px) có thanh menu dưới; "máy tính" là màn hình rộng có menu trái.
+- Danh sách ghim lưu trong `vocab-data.json` trên Google Drive, mục `prefs.pins.desktop` và `prefs.pins.mobile`, mỗi mục có `list` và mốc thời gian `at`. Vì vậy ghim không mất khi xoá dữ liệu trình duyệt hay đổi máy; chỉ mất khi bạn bỏ ghim. Nếu hai máy cùng loại sửa lệch nhau, danh sách sửa sau cùng được giữ.
 
 ## Học từ vựng qua hình ảnh, video (Học → Học từ vựng qua hình ảnh, video)
 - **Thông tin từ**: phiên âm, các nghĩa, đồng nghĩa / trái nghĩa, câu ví dụ. Có nút đọc, đọc chậm, thu âm và so sánh.

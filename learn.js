@@ -951,7 +951,9 @@ function helpHTML() {
     <details><summary>Luyện viết tay</summary>
       <p>Viết lại từ trên bảng bằng ngón tay hoặc bút. Chọn số dòng để chữ to/nhỏ, bật <b>Toàn màn hình</b> để có bảng viết lớn nhất. Mở từ mục <b>Học</b> → <b>Luyện viết tay</b>.</p></details>
     <details><summary>Ghim tính năng yêu thích vào menu</summary>
-      <p>Mỗi thẻ trong <b>Học &amp; ôn tập</b> (các kiểu học, đặt câu, đọc hiểu, trò chơi) có nút <b>ghim</b> ở góc trên bên phải. Bấm ghim để tính năng đó hiện thêm ở menu bên trái (máy tính) hoặc thanh menu phía dưới (điện thoại, vuốt ngang nếu có nhiều mục). Bấm lại ghim, hoặc dấu × cạnh mục trong menu trái, để bỏ ghim. Danh sách ghim được lưu trên máy đang dùng và giữ nguyên khi bạn thoát ra rồi mở lại.</p></details>
+      <p>Mỗi thẻ trong <b>Học &amp; ôn tập</b> (các kiểu học, đặt câu, đọc hiểu, trò chơi) có nút <b>ghim</b> ở góc trên bên phải. Bấm ghim để tính năng đó hiện thêm ở menu bên trái (máy tính) hoặc thanh menu phía dưới (điện thoại, vuốt ngang nếu có nhiều mục). Bấm lại ghim, hoặc dấu × cạnh mục trong menu trái, để bỏ ghim. </p>
+      <p><b>Máy tính và điện thoại có danh sách ghim riêng</b>: ghim ở màn hình rộng (menu trái) không làm đổi thanh dưới của điện thoại, và ngược lại.
+      Danh sách ghim được lưu cùng sổ từ vựng trong <b>Google Drive</b> nên không mất khi thoát ra, xoá dữ liệu trình duyệt hay đổi máy. Chỉ khi bạn bỏ ghim thì mục đó mới mất, trên mọi máy cùng loại.</p></details>
     <details><summary>Thống kê</summary><p>Số lượt học mỗi ngày, chuỗi ngày học liên tiếp, số từ theo trạng thái, các từ hay sai.</p></details>
   </section>
 
