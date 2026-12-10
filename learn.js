@@ -558,8 +558,8 @@ function gameBest(k, v) {
   return rec;
 }
 function gameCards() {
-  return Object.entries(GAME_DEF).map(([k, g]) => `<button class="mode game-card" data-game="${k}"><div class="ic ${g.c}">${icon(g.icon)}</div>
-    <div><b>${g.name}</b><em>${g.style}</em><span>${g.desc}</span>${gameBest(k) ? `<span class="best">🏆 Kỷ lục: ${gameBest(k)} điểm</span>` : ''}</div></button>`).join('');
+  return Object.entries(GAME_DEF).map(([k, g]) => `<div class="mode-wrap"><button class="mode game-card" data-game="${k}"><div class="ic ${g.c}">${icon(g.icon)}</div>
+    <div><b>${g.name}</b><em>${g.style}</em><span>${g.desc}</span>${gameBest(k) ? `<span class="best">🏆 Kỷ lục: ${gameBest(k)} điểm</span>` : ''}</div></button>${pinBtn('g-' + k, g.name)}</div>`).join('');
 }
 function stopGame() { cancelAnimationFrame(Games.raf); clearInterval(Games.timer); Games.raf = 0; Games.timer = 0; }
 function startGame(k) {
@@ -949,7 +949,9 @@ function helpHTML() {
         <li><b>Xếp câu</b> (ngữ pháp): ghép các mảnh bị xáo trộn thành câu ví dụ hoàn chỉnh. Cần có câu ví dụ trong sổ.</li></ul>
       <p class="small muted">Kỷ lục điểm được lưu trên từng thiết bị.</p></details>
     <details><summary>Luyện viết tay</summary>
-      <p>Viết lại từ trên bảng bằng ngón tay hoặc bút. Chọn số dòng để chữ to/nhỏ, bật <b>Toàn màn hình</b> để có bảng viết lớn nhất.</p></details>
+      <p>Viết lại từ trên bảng bằng ngón tay hoặc bút. Chọn số dòng để chữ to/nhỏ, bật <b>Toàn màn hình</b> để có bảng viết lớn nhất. Mở từ mục <b>Học</b> → <b>Luyện viết tay</b>.</p></details>
+    <details><summary>Ghim tính năng yêu thích vào menu</summary>
+      <p>Mỗi thẻ trong <b>Học &amp; ôn tập</b> (các kiểu học, đặt câu, đọc hiểu, trò chơi) có nút <b>ghim</b> ở góc trên bên phải. Bấm ghim để tính năng đó hiện thêm ở menu bên trái (máy tính) hoặc thanh menu phía dưới (điện thoại, vuốt ngang nếu có nhiều mục). Bấm lại ghim, hoặc dấu × cạnh mục trong menu trái, để bỏ ghim. Danh sách ghim được lưu trên máy đang dùng và giữ nguyên khi bạn thoát ra rồi mở lại.</p></details>
     <details><summary>Thống kê</summary><p>Số lượt học mỗi ngày, chuỗi ngày học liên tiếp, số từ theo trạng thái, các từ hay sai.</p></details>
   </section>
 

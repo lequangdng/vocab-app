@@ -876,3 +876,37 @@ select.blank.no{border-color:var(--danger);background:var(--danger-soft)}
 .vis-dlg .dlg-body>*{flex-shrink:0}
 .vs-acts .btn{white-space:nowrap;padding:6px 10px}
 .vis-nav select{flex:1 1 120px;min-width:0}
+
+/* v1.9: ghim tính năng vào menu */
+.mode-wrap{position:relative;display:flex;min-width:0}
+.mode-wrap>.mode{flex:1;min-width:0;padding-right:40px}
+.pin-btn{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;border:1px solid transparent;background:none;color:var(--muted);opacity:.55;cursor:pointer;transition:opacity .15s,background .15s,color .15s}
+.mode-wrap:hover .pin-btn,.pin-btn:focus-visible{opacity:1;background:var(--surface-2)}
+.pin-btn:hover{color:var(--primary);border-color:var(--border)}
+.pin-btn.on{opacity:1;color:var(--primary);background:var(--primary-soft)}
+.pin-btn.on .i{fill:currentColor}
+.pin-btn .i{transform:rotate(30deg)}
+@media (hover:none){ .pin-btn{opacity:.8} }
+.nav-sep{display:flex;align-items:center;gap:6px;margin:12px 12px 4px;padding-top:12px;border-top:1px solid var(--border);font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.nav-sep .i{transform:rotate(30deg)}
+.nav-pin{display:flex;align-items:center;border-radius:10px}
+.nav-pin [data-pin-go]{flex:1;min-width:0}
+.nav-pin [data-pin-go] span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav .nav-pin .unpin{flex:none;padding:6px;margin-right:4px;opacity:0;color:var(--muted)}
+.nav-pin:hover .unpin,.nav-pin .unpin:focus-visible{opacity:1}
+@media (hover:none){ .nav .nav-pin .unpin{opacity:.7} }
+@media (max-width:860px){
+  .bottom-nav.has-pins{overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
+  .bottom-nav.has-pins::-webkit-scrollbar{display:none}
+  .bottom-nav.has-pins button{flex:1 0 66px}
+  .bottom-nav button span:not(.count){max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bottom-nav button.pinned.first{border-left:1px solid var(--border);border-radius:0 10px 10px 0}
+}
+
+/* Bảng viết tay ở Học qua hình ảnh: cố định chiều cao (trước đây canvas tự giãn ra khi viết) */
+#vPad{display:block;width:100%;height:clamp(240px,38vh,380px);touch-action:none;cursor:crosshair}
+.hand-box.big #vPad{height:clamp(340px,70vh,640px)}
+@media (max-width:640px){
+  #vPad{height:clamp(240px,45vh,420px)}
+  .hand-box.big #vPad{height:calc(100dvh - 190px)}
+}

@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -105,6 +105,7 @@ const ICONS = {
   excel: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'
 };
+ICONS.pin = '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>';
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
 /* ---------------- Toast ---------------- */
@@ -124,7 +125,8 @@ const DEFAULT_SETTINGS = {
   autoSync: true,
   accent: 'en-US', voiceURI: '', rate: 0.9, autoSpeak: true,
   theme: 'auto', sessionSize: 20, newPerSession: 10, dailyGoal: 20,
-  studySource: 'due', direction: 'en-vi'
+  studySource: 'due', direction: 'en-vi',
+  pins: []          // các tính năng được ghim vào menu (xem PINS)
 };
 
 const Store = {
@@ -299,7 +301,6 @@ function dictLinks(w) {
     <a href="${vdictUrl(w)}" target="_blank" rel="noopener">${icon('ext', 'sm')}vdict.com</a>
     <a href="https://dictionary.cambridge.org/dictionary/english-vietnamese/${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Cambridge Anh–Việt</a>
     <a href="https://www.oxfordlearnersdictionaries.com/search/english/?q=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Oxford</a>
-    <a href="https://dict.laban.vn/find?type=1&query=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Laban</a>
     <a href="https://translate.google.com/?sl=en&tl=vi&text=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Google Dịch</a>
     <a href="https://youglish.com/pronounce/${q}/english" target="_blank" rel="noopener">${icon('ext', 'sm')}YouGlish</a>
   </div>`;
@@ -984,15 +985,60 @@ let current = 'list';
 const VIEWS = {
   list: { title: 'Sổ từ vựng', icon: 'book', label: 'Từ vựng', render: renderList },
   study: { title: 'Học & ôn tập', icon: 'cards', label: 'Học', render: renderStudy },
-  write: { title: 'Luyện viết tay', icon: 'pen', label: 'Luyện viết', render: renderWrite },
+  write: { title: 'Luyện viết tay', icon: 'pen', label: 'Luyện viết', render: renderWrite, nav: false, parent: 'study' },
   stats: { title: 'Thống kê', icon: 'chart', label: 'Thống kê', render: renderStats },
   settings: { title: 'Cài đặt', icon: 'settings', label: 'Cài đặt', render: renderSettings }
 };
+/* ---------- Ghim tính năng vào menu ----------
+   Mỗi thẻ trong Học & ôn tập có nút ghim; tính năng đã ghim hiện thêm ở menu trái (máy tính) / thanh dưới (điện thoại).
+   Danh sách ghim lưu trong Cài đặt của trình duyệt (vn.settings.pins), giữ nguyên khi thoát ra và mở lại. */
+function pinFeatures() {
+  const F = {
+    flash: { label: 'Thẻ ghi nhớ', short: 'Thẻ nhớ', icon: 'cards', run: () => startSession('flash'), on: () => current === 'study' && Study.active && Study.mode === 'flash' },
+    quiz: { label: 'Trắc nghiệm', short: 'Trắc nghiệm', icon: 'quiz', run: () => startSession('quiz'), on: () => current === 'study' && Study.active && Study.mode === 'quiz' },
+    type: { label: 'Gõ từ', short: 'Gõ từ', icon: 'keyboard', run: () => startSession('type'), on: () => current === 'study' && Study.active && Study.mode === 'type' },
+    listen: { label: 'Nghe & chép', short: 'Nghe chép', icon: 'headphones', run: () => startSession('listen'), on: () => current === 'study' && Study.active && Study.mode === 'listen' },
+    write: { label: 'Luyện viết tay', short: 'Viết tay', icon: 'pen', run: () => startSession('write'), on: () => current === 'write' },
+    visual: { label: 'Học qua hình ảnh, video', short: 'Hình ảnh', icon: 'image', run: () => startSession('visual'), on: () => current === 'visual' },
+    sentence: { label: 'Đặt câu với từ vựng', short: 'Đặt câu', icon: 'chat', run: () => go('sentence'), on: () => current === 'sentence' },
+    reading: { label: 'Ứng dụng đọc hiểu', short: 'Đọc hiểu', icon: 'article', run: () => go('reading'), on: () => current === 'reading' }
+  };
+  if (typeof GAME_DEF === 'object') for (const [k, g] of Object.entries(GAME_DEF))
+    F['g-' + k] = { label: g.name, short: g.name.replace(/ từ vựng$/, '').replace('Nghe & chọn nghĩa', 'Nghe chọn'), icon: g.icon, run: () => startGame(k), on: () => current === 'games' && Games.cur === k };
+  return F;
+}
+const pinList = () => { const F = pinFeatures(); return (Store.settings.pins || []).filter(k => F[k]); };
+const isPinned = k => pinList().includes(k);
+function pinBtn(k, label) {
+  const on = isPinned(k);
+  return `<button type="button" class="pin-btn ${on ? 'on' : ''}" data-pin="${k}" aria-pressed="${on}" title="${on ? 'Bỏ ghim khỏi menu' : 'Ghim vào menu để mở nhanh'}" aria-label="${on ? 'Bỏ ghim' : 'Ghim'} ${esc(label)}">${icon('pin', 'sm')}</button>`;
+}
+function togglePin(k) {
+  const F = pinFeatures(); if (!F[k]) return;
+  const pins = pinList();
+  const on = !pins.includes(k);
+  Store.settings.pins = on ? [...pins, k] : pins.filter(x => x !== k);
+  Store.saveSettings();
+  buildNav(); updateNavActive(); updateBadges();
+  $$(`[data-pin="${k}"]`).forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.title = on ? 'Bỏ ghim khỏi menu' : 'Ghim vào menu để mở nhanh'; });
+  toast(on ? `Đã ghim “${F[k].label}” vào menu` : `Đã bỏ ghim “${F[k].label}”`, on ? 'success' : '');
+}
+function updateNavActive() {
+  const F = pinFeatures();
+  let pinOn = false;
+  $$('[data-pin-go]').forEach(b => { const a = !!F[b.dataset.pinGo]?.on(); b.classList.toggle('active', a); pinOn ||= a; });
+  const navKey = VIEWS[current]?.parent || current;
+  $$('[data-nav]').forEach(b => b.classList.toggle('active', !pinOn && b.dataset.nav === navKey));
+}
 function buildNav() {
   const btn = ([k, v]) => `<button type="button" data-nav="${k}">${icon(v.icon)}<span>${v.label}</span>${k === 'study' ? '<span class="count hidden"></span>' : ''}</button>`;
   const items = Object.entries(VIEWS).filter(([, v]) => v.nav !== false);
-  $('#sideNav').innerHTML = items.map(btn).join('');
-  $('#bottomNav').innerHTML = items.filter(([, v]) => v.nav !== 'side').map(btn).join('');
+  const F = pinFeatures(), pins = pinList();
+  $('#sideNav').innerHTML = items.map(btn).join('') + (pins.length ? `<div class="nav-sep">${icon('pin', 'sm')}Đã ghim</div>` +
+    pins.map(k => `<div class="nav-pin"><button type="button" data-pin-go="${k}">${icon(F[k].icon)}<span>${esc(F[k].label)}</span></button><button type="button" class="unpin" data-pin="${k}" title="Bỏ ghim" aria-label="Bỏ ghim ${esc(F[k].label)}">${icon('x', 'sm')}</button></div>`).join('') : '');
+  $('#bottomNav').innerHTML = items.filter(([, v]) => v.nav !== 'side').map(btn).join('') +
+    pins.map((k, i) => `<button type="button" class="pinned ${i ? '' : 'first'}" data-pin-go="${k}">${icon(F[k].icon)}<span>${esc(F[k].short)}</span></button>`).join('');
+  $('#bottomNav').classList.toggle('has-pins', pins.length > 0);
   $('#addBtn').innerHTML = icon('plus') + 'Thêm từ';
   $('#fab').innerHTML = icon('plus');
 }
@@ -1000,7 +1046,7 @@ function route() {
   const v = location.hash.replace('#', '') || 'list';
   current = VIEWS[v] ? v : 'list';
   const navKey = VIEWS[current].parent || current;
-  $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === navKey));
+  updateNavActive();
   $('#viewTitle').textContent = VIEWS[current].title;
   document.body.classList.toggle('no-fab', current === 'write' || current === 'study' || !!VIEWS[current].noFab);
   window.dispatchEvent(new CustomEvent('vn:route', { detail: current }));
@@ -1613,17 +1659,17 @@ function renderStudy() {
         <select id="stDir">${[['en-vi', 'Anh → Việt'], ['vi-en', 'Việt → Anh'], ['mixed', 'Trộn lẫn']].map(([v, l]) => `<option value="${v}" ${s.direction === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     </div>
     <div class="mode-grid">
-      <button class="mode" data-mode="flash"><div class="ic c1">${icon('cards')}</div><div><b>Thẻ ghi nhớ</b><span>Lật thẻ rồi tự chấm: Quên, Khó, Nhớ hay Dễ. Ứng dụng tự hẹn ngày ôn lại.</span></div></button>
-      <button class="mode" data-mode="quiz"><div class="ic c2">${icon('quiz')}</div><div><b>Trắc nghiệm</b><span>Chọn nghĩa đúng trong 4 đáp án.</span></div></button>
-      <button class="mode" data-mode="type"><div class="ic c3">${icon('keyboard')}</div><div><b>Gõ từ</b><span>Xem nghĩa và gõ lại từ tiếng Anh cho đúng chính tả.</span></div></button>
-      <button class="mode" data-mode="listen"><div class="ic c5">${icon('headphones')}</div><div><b>Nghe & chép</b><span>Nghe máy đọc rồi gõ lại từ bạn nghe được.</span></div></button>
-      <button class="mode" data-mode="write"><div class="ic c4">${icon('pen')}</div><div><b>Luyện viết tay</b><span>Viết từ bằng ngón tay / bút trên màn hình.</span></div></button>
-      <button class="mode" data-mode="visual"><div class="ic c8">${icon('image')}</div><div><b>Học từ vựng qua hình ảnh, video</b><span>Mỗi nghĩa một hình. Đặt câu theo hình (gõ, viết tay, nói), dịch nghĩa, thu âm so sánh, kiểm tra ngữ pháp, xem video YouGlish / YouTube.</span></div></button>
+      <div class="mode-wrap"><button class="mode" data-mode="flash"><div class="ic c1">${icon('cards')}</div><div><b>Thẻ ghi nhớ</b><span>Lật thẻ rồi tự chấm: Quên, Khó, Nhớ hay Dễ. Ứng dụng tự hẹn ngày ôn lại.</span></div></button>${pinBtn('flash', 'Thẻ ghi nhớ')}</div>
+      <div class="mode-wrap"><button class="mode" data-mode="quiz"><div class="ic c2">${icon('quiz')}</div><div><b>Trắc nghiệm</b><span>Chọn nghĩa đúng trong 4 đáp án.</span></div></button>${pinBtn('quiz', 'Trắc nghiệm')}</div>
+      <div class="mode-wrap"><button class="mode" data-mode="type"><div class="ic c3">${icon('keyboard')}</div><div><b>Gõ từ</b><span>Xem nghĩa và gõ lại từ tiếng Anh cho đúng chính tả.</span></div></button>${pinBtn('type', 'Gõ từ')}</div>
+      <div class="mode-wrap"><button class="mode" data-mode="listen"><div class="ic c5">${icon('headphones')}</div><div><b>Nghe & chép</b><span>Nghe máy đọc rồi gõ lại từ bạn nghe được.</span></div></button>${pinBtn('listen', 'Nghe & chép')}</div>
+      <div class="mode-wrap"><button class="mode" data-mode="write"><div class="ic c4">${icon('pen')}</div><div><b>Luyện viết tay</b><span>Viết từ bằng ngón tay / bút trên màn hình.</span></div></button>${pinBtn('write', 'Luyện viết tay')}</div>
+      <div class="mode-wrap"><button class="mode" data-mode="visual"><div class="ic c8">${icon('image')}</div><div><b>Học từ vựng qua hình ảnh, video</b><span>Mỗi nghĩa một hình. Đặt câu theo hình, dịch nghĩa, thu âm, kiểm tra ngữ pháp, xem video.</span></div></button>${pinBtn('visual', 'Học từ vựng qua hình ảnh, video')}</div>
     </div>
     <h3 class="sec-title">Luyện dùng từ trong câu</h3>
     <div class="mode-grid">
-      <button class="mode" data-go="sentence"><div class="ic c6">${icon('chat')}</div><div><b>Đặt câu với từ vựng</b><span>Viết tay, gõ phím hoặc nói để đặt câu. Nghe đọc lại và kiểm tra ngữ pháp.</span></div></button>
-      <button class="mode" data-go="reading"><div class="ic c7">${icon('article')}</div><div><b>Ứng dụng đọc hiểu</b><span>Đọc đoạn văn có các từ cần học, nghe đọc mẫu, làm bài điền từ.</span></div></button>
+      <div class="mode-wrap"><button class="mode" data-go="sentence"><div class="ic c6">${icon('chat')}</div><div><b>Đặt câu với từ vựng</b><span>Viết tay, gõ phím hoặc nói để đặt câu. Nghe đọc lại và kiểm tra ngữ pháp.</span></div></button>${pinBtn('sentence', 'Đặt câu với từ vựng')}</div>
+      <div class="mode-wrap"><button class="mode" data-go="reading"><div class="ic c7">${icon('article')}</div><div><b>Ứng dụng đọc hiểu</b><span>Đọc đoạn văn có các từ cần học, nghe đọc mẫu, làm bài điền từ.</span></div></button>${pinBtn('reading', 'Ứng dụng đọc hiểu')}</div>
     </div>
     <h3 class="sec-title">Trò chơi từ vựng</h3>
     <div class="mode-grid">${typeof gameCards === 'function' ? gameCards() : ''}</div>`;
@@ -2388,8 +2434,13 @@ async function importFile(file) {
 /* =========================================================
    SỰ KIỆN TOÀN CỤC
    ========================================================= */
+document.addEventListener('click', () => setTimeout(updateNavActive, 0));   // phiên học / trò chơi đổi mà không đổi trang
 document.addEventListener('click', e => {
   const t = e.target;
+  const pin = t.closest('[data-pin]');
+  if (pin) { e.preventDefault(); e.stopPropagation(); togglePin(pin.dataset.pin); return; }
+  const pg = t.closest('[data-pin-go]');
+  if (pg) { const f = pinFeatures()[pg.dataset.pinGo]; if (f && !f.on()) f.run(); return; }
   const rb = t.closest('[data-rec]');
   if (rb) { e.stopPropagation(); Rec.toggle(rb.dataset.rec); return; }
   const rp = t.closest('[data-rec-play]');
