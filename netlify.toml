@@ -1,0 +1,9 @@
+# Cấu hình Netlify cho VocabNote (bản có kiểm soát người dùng trên server).
+# Cần deploy qua GitHub (hoặc Netlify CLI): kéo-thả thư mục vào Netlify Drop KHÔNG chạy được Edge Function.
+[build]
+  command = "node scripts/build.mjs"
+  publish = "dist"
+  edge_functions = "netlify/edge-functions"
+
+[build.environment]
+  NODE_VERSION = "22"

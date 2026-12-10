@@ -952,8 +952,11 @@ function helpHTML() {
       <p>Toàn bộ sổ từ vựng nằm trong <b>một file duy nhất</b>: <code>Google Drive › Vocab-app-folder › vocab-data.json</code> của tài khoản bạn đăng nhập. Máy tính và điện thoại dùng chung file này.
       Ứng dụng tự đồng bộ sau mỗi thay đổi; bạn cũng có thể bấm nút đồng bộ ở góc trên. Khi mất mạng vẫn học được với dữ liệu đã tải; có mạng lại sẽ tự đồng bộ.</p></details>
     <details><summary>Tạo Google OAuth Client ID &amp; kết nối Google Drive</summary>${cidGuideHTML()}</details>
+    <details><summary>Đăng nhập ứng dụng &amp; tài khoản được cấp quyền</summary>
+      <p>Ứng dụng chỉ dành cho tài khoản Google đã được quản trị viên cấp quyền. Khi mở ứng dụng, bạn đăng nhập Google ở trang <b>Đăng nhập VocabNote</b>. Nếu tài khoản chưa đăng ký, trang sẽ hiện thông tin liên hệ để bạn xin cấp quyền.
+      Sau khi đăng nhập, bạn chỉ kết nối được Google Drive của <b>chính tài khoản đó</b>, bằng file Client ID do quản trị viên gửi. Đăng xuất ở <b>Cài đặt › Tài khoản ứng dụng</b>.</p></details>
     <details><summary>Đổi tài khoản Google</summary>
-      <p>Ở bước ② màn hình kết nối, chọn <b>Dùng tài khoản Google khác</b>. Ứng dụng tìm thư mục <code>Vocab-app-folder</code> và file <code>vocab-data.json</code> trong Drive của tài khoản đó: đã có thì tải lên, chưa có thì tự tạo mới.
+      <p>Muốn dùng tài khoản khác: đăng xuất ứng dụng rồi đăng nhập bằng tài khoản đó. Nếu ứng dụng chạy không có cổng đăng nhập: ở bước ② màn hình kết nối, chọn <b>Dùng tài khoản Google khác</b>. Ứng dụng tìm thư mục <code>Vocab-app-folder</code> và file <code>vocab-data.json</code> trong Drive của tài khoản đó: đã có thì tải lên, chưa có thì tự tạo mới.
       Mỗi Client ID dùng với mỗi tài khoản Google ứng với đúng 1 thư mục và 1 file. Đổi sang Client ID khác thì ứng dụng không thấy file cũ và sẽ tạo file mới.</p></details>
     <details><summary>File Client ID</summary>
       <p>Client ID được lưu trong file <code>vocabnote-client-id.txt</code> trên máy bạn (không lưu trong trình duyệt). Trên Chrome/Edge máy tính, ứng dụng nhớ file và tự đọc lại; trên điện thoại, file nằm trong thư mục <b>Tải về</b> và bạn chọn lại mỗi lần mở.

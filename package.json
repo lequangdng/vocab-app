@@ -1,0 +1,11 @@
+{
+  "name": "vocabnote",
+  "private": true,
+  "description": "VocabNote – sổ từ vựng tiếng Anh (PWA) với cổng kiểm tra người dùng trên Netlify Edge Functions",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  }
+}

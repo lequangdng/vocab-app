@@ -795,3 +795,11 @@ select.blank.no{border-color:var(--danger);background:var(--danger-soft)}
 /* v1.6.1: nhắc tích quyền Google Drive */
 .gs-consent{margin:0;padding:8px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--border);color:var(--muted);line-height:1.45}
 .gs-consent.warn{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 40%,var(--border));color:var(--text)}
+
+/* v1.7: cổng kiểm tra người dùng trên server */
+.gate-who{width:100%;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:flex-end;color:var(--muted);margin:-8px 0 -4px}
+.gate-who span{margin-right:auto}
+.acct-fixed{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1.5px solid var(--primary);border-radius:12px;background:var(--primary-soft);font-size:14px}
+.acct-fixed b{word-break:break-all}
+.cid-owner-err{padding:10px 12px;border-radius:10px;background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 35%,var(--border));font-size:13.5px;line-height:1.5}
+.cid-owner-err b{color:var(--danger);display:block;margin-bottom:2px}

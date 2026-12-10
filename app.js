@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -631,6 +631,42 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SCOPES = DRIVE_SCOPE + ' openid email profile';
 const SCOPE_MSG = 'Bạn chưa cho phép VocabNote truy cập Google Drive (ô Google Drive trong cửa sổ Google chưa được tích). Bấm “Cấp quyền Google Drive & kết nối”, rồi trong cửa sổ Google hãy tích ô Google Drive (hoặc “Chọn tất cả”) và bấm Tiếp tục.';
 function scopeError() { const e = new Error(SCOPE_MSG); e.code = 'scope'; return e; }
+/* Cổng kiểm tra trên server (Netlify Edge Function). Khi chạy không có server (vd: dev-server.py) thì info = null. */
+const AppGate = {
+  info: null,              // { email, name, isAdmin, cidHash, contact }
+  async load() {
+    try {
+      const r = await fetch('api/session', { cache: 'no-store', credentials: 'same-origin' });
+      if (r.status === 401 || r.status === 403) { location.replace('login?next=' + encodeURIComponent(location.pathname)); return 'redirect'; }
+      if (r.ok && (r.headers.get('content-type') || '').includes('json')) this.info = await r.json();
+    } catch { /* mất mạng: vẫn cho học với dữ liệu đã tải */ }
+    return 'ok';
+  },
+  email() { return this.info?.email || ''; },
+  contactText() {
+    const c = this.info?.contact || {};
+    return [c.email && `Email: ${c.email}`, c.zalo && `Zalo: ${c.zalo}`].filter(Boolean).join(', ');
+  },
+  async logout() {
+    if (!confirm(`Đăng xuất khỏi ứng dụng (${this.email()})?\nTừ vựng vẫn nằm nguyên trong Google Drive của bạn.`)) return;
+    Drive.token = null; Drive.exp = 0; localStorage.removeItem('vn.tok');
+    try { await fetch('api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* ignore */ }
+    location.replace('login?logout=1');
+  }
+};
+async function sha256hex(t) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+/* (a) Client ID trong file phải đúng mã của chủ ứng dụng (server cho biết dấu vân tay SHA-256 của mã đúng) */
+async function checkCidOwner() {
+  const want = AppGate.info?.cidHash;
+  if (!want || CidFile.state !== 'loaded' || !CidFile.value) { CidFile.ownerOk = null; return; }
+  if (CidFile._ownerFor === CidFile.value) return;
+  CidFile._ownerFor = CidFile.value;
+  CidFile.ownerOk = (await sha256hex(CidFile.value.trim())) === want;
+  refreshCidUI();
+}
 /* Băm Client ID (FNV-1a) để nhớ "mã này đã dùng với tài khoản nào" mà không lưu chính Client ID trong trình duyệt */
 function cidHash(cid) { let h = 0x811c9dc5; for (const ch of String(cid || '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); }
 const CidAcct = {
@@ -684,7 +720,7 @@ const Drive = {
         error_callback: e => reject(new Error(e?.type === 'popup_closed' ? 'Bạn đã đóng cửa sổ đăng nhập Google.' :
           e?.type === 'popup_failed_to_open' ? 'Trình duyệt chặn cửa sổ đăng nhập. Hãy cho phép popup rồi thử lại.' : (e?.message || 'Đăng nhập thất bại')))
       });
-      const hint = CidAcct.get(cid) || this.email;
+      const hint = AppGate.email() || CidAcct.get(cid) || this.email;
       const consent = this.needConsent;
       client.requestAccessToken(pick ? { prompt: consent ? 'select_account consent' : 'select_account' }
         : { prompt: consent ? 'consent' : (Sync.connected() && hint ? '' : 'select_account'), login_hint: hint || undefined });
@@ -816,6 +852,12 @@ const Sync = {
         // Kiểm tra tài khoản Google vừa đăng nhập (người dùng có thể chọn tài khoản khác trong cửa sổ Google)
         const prof = await Drive.profile();
         const prev = Drive.email, now = prof.email || '';
+        const gateEmail = AppGate.email();
+        if (gateEmail && now.toLowerCase() !== gateEmail.toLowerCase()) {
+          Drive.token = null; Drive.exp = 0; localStorage.removeItem('vn.tok');
+          const e = new Error(`Bạn đã đăng nhập ứng dụng bằng ${gateEmail}, nên chỉ kết nối được Google Drive của chính tài khoản này (bạn vừa chọn ${now || 'tài khoản khác'}). Hãy bấm Kết nối lại và chọn ${gateEmail}.`);
+          e.code = 'cancel'; throw e;
+        }
         if (now && prev && now.toLowerCase() !== prev.toLowerCase()) {
           if (Store.words.length) {
             const ok = confirm(`Bạn đang chuyển tài khoản Google:\n   ${prev}  →  ${now}\n\n` +
@@ -2044,9 +2086,19 @@ function driveStatusHTML() {
     ${`<p class="small muted" style="margin:-4px 0 12px">Đang học trên máy tính công cộng / máy người khác? Khi học xong hãy bấm
       <button class="btn sm danger" data-act="drive-wipe-local" style="margin-left:4px">${icon('logout', 'sm')}Đăng xuất & xoá dữ liệu trên máy này</button></p>`}`;
 }
+function appAccountHTML() {
+  if (!AppGate.email()) return '';
+  return `<section class="card set-sec">
+    <h3>${icon('logout')}Tài khoản ứng dụng</h3>
+    <div class="drive-box"><div class="av">${esc((AppGate.info.name || AppGate.email())[0].toUpperCase())}</div>
+      <div class="who"><b>${esc(AppGate.email())}</b><span class="small muted">${AppGate.info.isAdmin ? 'Quản trị viên' : 'Người dùng đã được cấp quyền'}</span></div>
+      ${AppGate.info.isAdmin ? `<a class="btn primary" href="admin">${icon('settings', 'sm')}Quản trị người dùng</a>` : ''}
+      <button class="btn ghost" data-act="app-logout">${icon('logout', 'sm')}Đăng xuất</button></div>
+  </section>`;
+}
 function renderSettings() {
   const s = Store.settings;
-  $('#view').innerHTML = `
+  $('#view').innerHTML = `${appAccountHTML()}
   <section class="card set-sec">
     <h3>${icon('cloud')}Google Drive – học mọi lúc, mọi nơi</h3>
     <p class="desc">Toàn bộ dữ liệu nằm trong <b>một file duy nhất</b>: <b>Google Drive › ${FOLDER} › ${FNAME}</b> của tài khoản bạn đăng nhập. Điện thoại hay máy tính nào cũng dùng chung file này.</p>
@@ -2400,6 +2452,7 @@ document.addEventListener('click', e => {
     case 'gate-offline': hideGate(); toast('Đang dùng dữ liệu đã tải lần trước. Bấm nút Drive ở góc trên để đồng bộ khi sẵn sàng.'); break;
     case 'gate-push': gatePush(); break;
     case 'rate-info': Study.rateInfo = !Study.rateInfo; renderSession(); break;
+    case 'app-logout': e.preventDefault(); AppGate.logout(); break;
     case 'drive-disconnect':
       if (confirm('Ngắt kết nối Google Drive? Dữ liệu trên Drive vẫn còn nguyên. Để dùng tiếp ứng dụng bạn sẽ cần kết nối lại.')) { Drive.disconnect(); Sync.setState('off'); renderSettings(); showGate(); }
       break;
@@ -2601,7 +2654,7 @@ const CidFile = {
     return { deleted, name };
   },
   async forget() {
-    this.handle = null; this.value = ''; this.state = 'none'; this.err = ''; this.setName('');
+    this.handle = null; this.value = ''; this.state = 'none'; this.ownerOk = null; this._ownerFor = null; this.err = ''; this.setName('');
     if (Sync.cid) Sync.cid = '';
     await IDB.del('cidFile').catch(() => {});
   }
@@ -2744,7 +2797,9 @@ function cidFileBox(where) {
     body = `${fileLine}
       <div class="input-group"><input id="cidView-${where}" class="cid-view" type="password" readonly value="${esc(f.value)}" aria-label="Client ID (đã ẩn)">
         <button type="button" class="icon-btn" data-act="cid-eye" data-target="cidView-${where}" title="Hiện / ẩn">${icon('eye')}</button></div>
-      ${where === 'gate' ? `<button type="button" class="btn primary w100" data-act="gate-push">${icon('arrowDown', 'sm')}Đưa mã này vào ô kết nối</button>` : ''}`;
+      ${f.ownerOk === false ? `<div class="cid-owner-err" role="alert"><b>Mã Client ID trong file này không thuộc ứng dụng VocabNote.</b>
+          Bạn chưa đăng ký tài khoản vào ứng dụng hoặc đang dùng nhầm file. Hãy chọn đúng file Client ID do quản trị viên gửi, hoặc liên hệ: ${esc(AppGate.contactText())}.</div>`
+        : where === 'gate' ? `<button type="button" class="btn primary w100" data-act="gate-push">${icon('arrowDown', 'sm')}Đưa mã này vào ô kết nối</button>` : ''}`;
   } else if (f.state === 'need-perm') {
     body = `${fileLine}
       <p class="small muted">Trình duyệt cần bạn cho phép đọc lại file này.</p>
@@ -2779,6 +2834,7 @@ function cidFileBox(where) {
   return `<div class="cid-box">${body}${form}${manage}</div>`;
 }
 function refreshCidUI() {
+  if (AppGate.info?.cidHash && CidFile.state === 'loaded' && CidFile._ownerFor !== CidFile.value) { checkCidOwner(); return; }
   if (!$('#gate').classList.contains('hidden')) renderGate();
   if (current === 'settings') { const el = $('#cidSettings'); if (el) el.innerHTML = cidFileBox('set'); const d = $('#driveStatus'); if (d) d.innerHTML = driveStatusHTML(); }
 }
@@ -2840,6 +2896,7 @@ function renderGate() {
   if (gate.classList.contains('hidden')) return;
   const back = Sync.connected() || !!Drive.email;
   gate.innerHTML = `<div class="gate-card card">
+    ${AppGate.email() ? `<div class="gate-who small"><span>Đăng nhập ứng dụng: <b>${esc(AppGate.email())}</b></span>${AppGate.info.isAdmin ? `<a href="admin">Quản trị</a>` : ''}<a href="#" data-act="app-logout">Đăng xuất</a></div>` : ''}
     <img src="icons/icon.svg" width="56" height="56" alt="">
     <h2>${back ? 'Chào mừng bạn trở lại!' : 'Chào mừng đến với VocabNote'}</h2>
     <p class="muted">Sổ từ vựng được lưu trong <b>một file duy nhất</b> trên Google Drive của bạn, dùng chung cho mọi máy tính và điện thoại.</p>
@@ -2850,7 +2907,7 @@ function renderGate() {
     <div class="gate-step ${gatePushed ? '' : 'dim'}">
       <div class="gs-title"><span class="num">2</span>Kết nối file dữ liệu trên Google Drive</div>
       <input id="gateCid" class="cid-view" type="password" readonly value="${esc(gatePushed)}" placeholder="Mã sẽ hiện ở đây sau bước 1" aria-label="Client ID dùng để kết nối">
-      ${(() => {
+      ${AppGate.email() ? `<div class="acct-fixed">${icon('cloud', 'sm')}<span>Kết nối Google Drive của <b>${esc(AppGate.email())}</b><br><span class="small muted">tài khoản bạn đã đăng nhập ứng dụng</span></span></div>` : (() => {
         const known = CidAcct.get(gatePushed || CidFile.value) || Drive.email;
         return known ? `<div class="acct-choice" role="radiogroup" aria-label="Tài khoản Google">
             <label class="${gateAcct === 'same' ? 'on' : ''}"><input type="radio" name="gacct" value="same" ${gateAcct === 'same' ? 'checked' : ''}><span>Tiếp tục với <b>${esc(known)}</b></span></label>
@@ -2879,17 +2936,21 @@ document.addEventListener('change', e => {
 });
 function hideGate() { $('#gate').classList.add('hidden'); document.body.classList.remove('gated'); }
 function gatePush() {
-  if (CidFile.state !== 'loaded' || !CidFile.value) return;
+  if (CidFile.state !== 'loaded' || !CidFile.value || CidFile.ownerOk === false) return;
   gatePushed = CidFile.value; gateMsg = '';
   renderGate();
   const inp = $('#gateCid'); inp.classList.add('flash-in'); $('[data-act="gate-connect"]')?.focus();
 }
 async function gateConnect() {
   if (!validCid(gatePushed)) { gateMsg = 'Hãy đưa mã Client ID vào ô kết nối trước.'; renderGate(); return; }
+  if (AppGate.info?.cidHash && (await sha256hex(gatePushed.trim())) !== AppGate.info.cidHash) {
+    gateMsg = `Mã Client ID này không thuộc ứng dụng VocabNote. Hãy dùng đúng file Client ID do quản trị viên gửi, hoặc liên hệ: ${AppGate.contactText()}.`;
+    renderGate(); return;
+  }
   Sync.cid = gatePushed;
-  gateAcct = document.querySelector('input[name="gacct"]:checked')?.value || 'same';
+  gateAcct = AppGate.email() ? 'same' : (document.querySelector('input[name="gacct"]:checked')?.value || 'same');
   $('#gateErr').textContent = 'Đang kết nối…';
-  await Sync.run(true, { pick: gateAcct === 'other' || (!CidAcct.get(gatePushed) && !Drive.email) });
+  await Sync.run(true, { pick: !AppGate.email() && (gateAcct === 'other' || (!CidAcct.get(gatePushed) && !Drive.email)) });
   if (Sync.state === 'ok') { hideGate(); if (current === 'settings') renderSettings(); else route(); }
   else if (!$('#gate').classList.contains('hidden')) {
     gateMsg = Sync.error || 'Chưa kết nối được. Hãy thử lại.';
@@ -2916,7 +2977,11 @@ function init() {
   // Client ID của bản 1.2 (lưu trong trình duyệt) → gợi ý chuyển sang file
   if (Store.settings.clientId) CidFile.legacy = String(Store.settings.clientId).trim();
   // Mỗi lần mở: hiện khung đọc file Client ID rồi kết nối file dữ liệu trên Google Drive
-  CidFile.restore().finally(() => showGate());
+  Promise.all([CidFile.restore().catch(() => {}), AppGate.load()]).then(([, g]) => {
+    if (g === 'redirect') return;
+    showGate();
+    if (current === 'settings') renderSettings();
+  });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
   }

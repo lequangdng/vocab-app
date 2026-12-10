@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.6)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.7)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -149,9 +149,34 @@ Bản thu là **tạm thời**, chỉ nằm trong bộ nhớ và mất khi tải
 
 ---
 
+## Cổng kiểm tra người dùng trên server (v1.7)
+Trên Netlify, mọi yêu cầu tới trang đều đi qua **Edge Function** `netlify/edge-functions/gate.js` trước. Người dùng chỉ nhận được mã ứng dụng khi đạt cả 2 điều kiện:
+- **(a)** Đăng nhập Google bằng đúng **Client ID của chủ ứng dụng**. Server kiểm tra chữ ký số của Google và trường `aud` của ID token.
+- **(b)** Email nằm trong **danh sách được phép**, do quản trị viên quản lý tại trang `/admin`.
+
+Người chưa đăng ký sẽ thấy: *"Bạn chưa đăng ký tài khoản vào ứng dụng… Vui lòng liên hệ: Email…, Zalo…"*. Yêu cầu của họ tự vào mục **Chờ duyệt** của trang quản trị.
+
+Trong ứng dụng có thêm các kiểm tra sau:
+- File Client ID phải đúng mã của chủ ứng dụng. Server chỉ gửi dấu vân tay SHA-256, không gửi Client ID.
+- Chỉ kết nối được Google Drive của chính tài khoản đã đăng nhập.
+
+**Biến môi trường Netlify** (Site configuration → Environment variables):
+
+| Biến | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `GOOGLE_CLIENT_ID` | có | Client ID của chủ ứng dụng (`xxxx.apps.googleusercontent.com`) |
+| `ADMIN_EMAILS` | có | Email quản trị, cách nhau bằng dấu phẩy. Luôn được phép dùng và vào `/admin`. |
+| `CONTACT_EMAIL`, `CONTACT_ZALO` | không | Thông tin liên hệ hiện cho người chưa đăng ký. Mặc định là email và Zalo của tác giả. |
+
+Danh sách người dùng và khoá ký phiên đăng nhập được lưu trong **Netlify Blobs** (kho `vocab-gate`), không nằm trong mã nguồn. Phiên đăng nhập là cookie `HttpOnly` có hạn 30 ngày. Khoá hoặc xoá một người có hiệu lực trong khoảng 1 phút.
+
 ## Đưa lên mạng (Netlify)
-1. Vào https://app.netlify.com/drop rồi kéo **cả thư mục `vocab-app`** vào (gồm cả file `_redirects`). Hoặc mở site cũ → **Deploys** → kéo thư mục vào để cập nhật.
-2. Ghi lại địa chỉ site, ví dụ `https://ten-site.netlify.app`.
+Từ v1.7 **không dùng được Netlify Drop (kéo thả thư mục)**, vì kéo thả không chạy Edge Function. Hãy làm như sau:
+1. Liên kết site với kho GitHub: **Site configuration → Build & deploy → Link repository**. Netlify đọc sẵn cấu hình trong `netlify.toml` (build `node scripts/build.mjs`, thư mục `dist`).
+2. Khai báo các biến môi trường ở bảng trên, rồi **Deploys → Trigger deploy**.
+3. Mở `https://ten-site.netlify.app/admin` bằng tài khoản quản trị để thêm hoặc duyệt người dùng.
+
+Nếu thiếu biến môi trường, trang sẽ hiện hướng dẫn cấu hình thay vì mở ứng dụng.
 
 ## Tạo Google OAuth Client ID (làm 1 lần)
 1. Vào https://console.cloud.google.com/ và tạo dự án. Mở **APIs & Services → Library** rồi bật **Google Drive API**.
@@ -175,7 +200,7 @@ Mở địa chỉ site bằng trình duyệt, rồi cài như ứng dụng:
 ```bash
 python3 dev-server.py
 ```
-Sau đó mở http://localhost:8000. `dev-server.py` có sẵn đường chuyển tiếp `/vdict/` giống Netlify.
+Sau đó mở http://localhost:8000. `dev-server.py` có sẵn đường chuyển tiếp `/vdict/` giống Netlify. Khi chạy cách này, **không có cổng kiểm tra người dùng**: ứng dụng tự nhận ra không có server và chạy như v1.6.
 
 ## Cấu trúc thư mục
 ```
@@ -184,6 +209,10 @@ vocab-app/
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        email liên hệ ở chân trang (không chứa Client ID)
 ├── _redirects                       Netlify: chuyển tiếp /vdict/ → vdict.com (tra từ điển)
+├── netlify/edge-functions/gate.js   cổng kiểm tra người dùng (chạy trên server Netlify)
+├── netlify/gate/                    xác minh Google ID token, phiên đăng nhập, danh sách người dùng, trang đăng nhập/quản trị
+├── netlify.toml, package.json       cấu hình build Netlify (chép file ứng dụng sang dist/)
+├── scripts/build.mjs                bước build
 ├── dev-server.py                    chạy thử trên máy, có chuyển tiếp vdict
 ├── sw.js, manifest.webmanifest      chạy offline, cài như app
 ├── vendor/xlsx.full.min.js          thư viện đọc/ghi Excel (SheetJS, Apache-2.0)

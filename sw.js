@@ -1,5 +1,5 @@
 // Service worker: cho phép VocabNote chạy offline.
-const CACHE = 'vocabnote-v1.6.1';
+const CACHE = 'vocabnote-v1.7.0';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './learn.js', './config.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './vendor/xlsx.full.min.js'];
 
@@ -20,9 +20,14 @@ self.addEventListener('fetch', e => {
   }
   if (url.origin !== location.origin) return; // Google API, từ điển: luôn đi mạng
   if (url.pathname.includes('/vdict/')) return; // tra vdict.com qua máy chủ: luôn đi mạng
+  if (/^\/(api|login|admin)(\/|$)/.test(url.pathname)) return; // đăng nhập, quản trị: luôn đi mạng
   // File của ứng dụng: lấy mạng trước (để luôn có bản mới), mất mạng thì dùng cache
   e.respondWith(
-    fetch(req).then(r => { if (r.ok) caches.open(CACHE).then(c => c.put(req, r.clone())); return r; })
+    fetch(req).then(r => {
+      // Bị chuyển sang trang đăng nhập (chưa đăng nhập / bị khoá) → không lưu vào bộ nhớ đệm
+      if (r.ok && !r.redirected && r.type !== 'opaqueredirect') caches.open(CACHE).then(c => c.put(req, r.clone()));
+      return r;
+    })
       .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
   );
 });
