@@ -1107,3 +1107,8 @@ dialog.mopt-dlg{width:min(520px,calc(100% - 32px))}
 .contact .i{width:22px;height:22px;color:var(--primary);flex-shrink:0}
 .contact small{display:block;color:var(--muted);font-size:12px}
 .contact b{word-break:break-all}
+
+/* ===== v1.12.2: slogan dưới ô đồng bộ ở menu trái (máy tính, máy tính bảng ngang) ===== */
+.side-contact .slogan{display:block;text-align:center;padding:4px 6px 0;font-family:"Dancing Script","Be Vietnam Pro",cursive;font-weight:500;font-size:17px;line-height:1.3;
+  color:color-mix(in srgb,var(--primary) 62%,var(--muted));opacity:.9;word-break:normal;text-wrap:balance}
+.side-contact .slogan::before{content:"";display:block;width:36px;height:1px;margin:0 auto 6px;background:currentColor;opacity:.35}

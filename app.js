@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.12.1';
+const APP_VERSION = '1.12.2';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -3291,7 +3291,8 @@ function init() {
   if (Sync.connected()) Sync.state = Drive.hasToken() ? 'idle' : 'auth';
   renderSyncUI();
   // Thông tin liên hệ nằm trong trang Giới thiệu & hướng dẫn (không hiện ở chân menu)
-  $('#appFoot').innerHTML = '<span class="slogan">Tiếng Anh mở rộng chân trời của bạn</span>'; $('#sideContact').innerHTML = '';
+  const slogan = '<span class="slogan">Tiếng Anh mở rộng chân trời của bạn</span>';
+  $('#appFoot').innerHTML = slogan; $('#sideContact').innerHTML = slogan;   // điện thoại: dưới thanh menu; máy tính/máy tính bảng: dưới ô đồng bộ
   // Client ID của bản 1.2 (lưu trong trình duyệt) → gợi ý chuyển sang file
   if (Store.settings.clientId) CidFile.legacy = String(Store.settings.clientId).trim();
   // Mỗi lần mở: hiện khung đọc file Client ID rồi kết nối file dữ liệu trên Google Drive
