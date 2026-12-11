@@ -1,5 +1,5 @@
 // Service worker: cho phép VocabNote chạy offline.
-const CACHE = 'vocabnote-v1.12.0';
+const CACHE = 'vocabnote-v1.12.1';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './learn.js', './visual.js', './config.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './vendor/xlsx.full.min.js'];
 
