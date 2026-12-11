@@ -1,5 +1,5 @@
 /* =========================================================
-   VocabNote – Học từ vựng qua hình ảnh & video
+   VocabNote – Học qua hình ảnh, video
    · Thông tin từ (đọc to, thu âm so sánh), mỗi nghĩa một hình ảnh
    · Đặt câu theo hình: gõ phím / viết tay / nói
    · Dịch nghĩa câu, thu âm & so sánh, kiểm tra ngữ pháp + cách dùng từ trong câu
@@ -14,7 +14,7 @@ Object.assign(ICONS, {
   translate: '<path d="M4 5h8M8 3v2M5.5 11c2-1.5 3.5-3.5 4-6M6 9c1 2 3 3.5 5 4"/><path d="m13 21 4-9 4 9M14.5 18h5"/>'
 });
 Object.assign(VIEWS, {
-  visual: { title: 'Học qua hình ảnh & video', icon: 'image', label: 'Hình ảnh', render: renderVisual, nav: false, parent: 'study', noFab: true }
+  visual: { title: 'Học qua hình ảnh, video', icon: 'image', label: 'Hình ảnh', render: renderVisual, nav: false, parent: 'study', noFab: true }
 });
 
 const Vis = { ids: [], idx: 0, sense: 0, mode: 'type', text: '', vi: '', result: null, trans: null, pad: null, hwTimer: 0, rec: null, listening: false, bigPad: false, pick: null };
@@ -210,6 +210,7 @@ function renderVisual() {
         <div class="vs-acts">
           <button type="button" class="btn sm ${i === Vis.sense ? 'primary' : ''}" data-v="sense" data-i="${i}">${icon('chat', 'sm')}${i === Vis.sense ? 'Đang luyện' : 'Đặt câu'}</button>
           <button type="button" class="btn sm ghost" data-v="pick" data-i="${i}">${icon('search', 'sm')}${p ? 'Đổi hình' : 'Tìm hình'}</button>
+          ${p ? `<button type="button" class="btn sm ghost danger vs-del" data-v="del" data-i="${i}" title="Xoá hình của nghĩa ${i + 1}" aria-label="Xoá hình của nghĩa ${i + 1}">${icon('trash', 'sm')}</button>` : ''}
         </div>
       </article>`;
     }).join('')}</div>
@@ -443,6 +444,11 @@ function visAction(a, el) {
       if (+el.dataset.i !== Vis.sense) { Vis.text = $('#vText')?.value ?? Vis.text; Vis.sense = +el.dataset.i; Vis.result = null; renderVisual(); }
       $('#visPractice')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
     case 'pick': visOpenPicker(+el.dataset.i); break;
+    case 'del': {
+      const i = +el.dataset.i; if (!w || !visPic(w, i)) return;
+      if (!confirm(`Xoá hình đã gắn cho nghĩa ${i + 1}?`)) return;
+      visSetPic(w, i, null); toast('Đã xoá hình'); renderVisual(); break;
+    }
     case 'pk-search': visSearch(); break;
     case 'pk-choose': {
       const P = Vis.pick, x = P?.items[+el.dataset.k]; if (!x || !w) return;

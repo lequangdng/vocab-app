@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.10)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.11)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -17,17 +17,15 @@
 
 ## Khi mở ứng dụng
 Mỗi lần mở, màn hình kết nối hiện lên gồm 2 bước:
-1. **Mã Google OAuth Client ID**: ứng dụng đọc mã từ **file Client ID** trên máy (xem bên dưới) và hiển thị ở dạng ẩn `••••`. Bấm **Đưa mã này vào ô kết nối**.
+1. **Mã kết nối** (Google OAuth Client ID): ứng dụng đọc mã từ **file Client ID** trên máy (xem bên dưới) và hiển thị ở dạng ẩn `••••`. Bấm **Đưa mã này vào ô kết nối**.
 2. **Kết nối file dữ liệu trên Google Drive**:
    - Chọn **Tiếp tục với <email đã dùng>** hoặc **Dùng tài khoản Google khác**.
    - Bấm **Kết nối & tải dữ liệu**. Ứng dụng tìm thư mục `Vocab-app-folder` và file `vocab-data.json` trong Drive của tài khoản đó: **đã có** thì tải lên để dùng, **chưa có** thì tự tạo mới. Thông báo sau khi kết nối cho biết đã *tạo mới* hay đã *tải* bao nhiêu từ.
    - Khi đổi sang tài khoản khác, ứng dụng hỏi xác nhận và **không trộn** từ vựng của tài khoản cũ vào tài khoản mới. Dữ liệu của tài khoản cũ vẫn nằm nguyên trên Drive của tài khoản đó.
 
-> **Lưu ý:** mỗi **Client ID** dùng với mỗi **tài khoản Google** ứng với đúng **1 thư mục `Vocab-app-folder`** và **1 file `vocab-data.json`**.
-> - Đổi tài khoản Google: ứng dụng dùng thư mục và file trong Drive của tài khoản đó.
-> - Đổi sang Client ID khác: ứng dụng **không thấy** file cũ (quyền `drive.file` chỉ cho thấy file do chính Client ID đó tạo) nên sẽ tạo thư mục và file mới. Muốn dùng dữ liệu cũ, hãy dùng lại đúng Client ID cũ.
+Màn hình kết nối được giữ ngắn gọn: trên màn hình này mã Client ID được gọi là **mã kết nối**. Hướng dẫn tạo Client ID nằm trong trang **Hướng dẫn** của ứng dụng.
 
-Màn hình kết nối có nút **Hướng dẫn tạo Client ID & kết nối Google Drive** (hướng dẫn từng bước cho tài khoản Google mới, kèm bảng lỗi thường gặp).
+Ghi chú kỹ thuật: mỗi **Client ID** dùng với mỗi **tài khoản Google** ứng với đúng **1 thư mục `Vocab-app-folder`** và **1 file `vocab-data.json`**. Đổi sang Client ID khác thì ứng dụng **không thấy** file cũ (quyền `drive.file`), nên sẽ tạo thư mục và file mới.
 
 Trong lúc học:
 - **Tự động đồng bộ**: mỗi thay đổi được gửi lên Drive sau vài giây.
@@ -81,6 +79,17 @@ Sau khi lật thẻ, bạn tự chấm xem mình nhớ từ đến đâu. Ứng 
 
 Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau thế nào?** để xem giải thích. Trên máy tính có thể bấm phím 1–4.
 
+## Trang Học: nhóm thẻ và cài đặt
+- Các thẻ chia 3 nhóm: **Ghi nhớ từ vựng** (Thẻ ghi nhớ, Trắc nghiệm, Gõ từ, Nghe & chép, Luyện viết tay), **Luyện dùng từ trong câu** (Đặt câu với từ vựng, Ứng dụng đọc hiểu, Học qua hình ảnh, video) và **Trò chơi từ vựng**.
+- Khung màu tím ở đầu trang là **cài đặt chung** cho mọi thẻ: *Học từ nào?*, *Số lượng từ muốn học*, *Chiều hỏi*.
+- Nút **⚙** trên mỗi thẻ mở **cài đặt riêng** cho thẻ đó (chỉ hiện các mục thẻ đó dùng). Thẻ có cài đặt riêng hiện dòng "Riêng: …". Cài đặt lưu trong `vn.settings` (`modeOpts`) trên từng thiết bị.
+
+## Sổ từ vựng: các nhóm từ
+Dưới hàng nhóm (Đến hạn ôn, Mới, Đang học, Đã thuộc, ★ Đánh dấu) có mục **Các nhóm từ này là gì?** giải thích mỗi nhóm hình thành thế nào (theo ôn tập ngắt quãng) và giúp gì cho người học.
+
+## Thống kê
+Gợi ý học hôm nay (có nút bắt đầu ngay), các chỉ số kèm thanh tiến độ, lượt ôn 14 ngày (đúng / chưa đúng), mức độ ghi nhớ (chạm để mở danh sách), từ hay quên nhất, lịch ôn 7 ngày tới và lịch hoạt động 12 tuần.
+
 ## Menu và ghim tính năng
 - Menu cố định: **Từ vựng, Học, Thống kê, Cài đặt, Hướng dẫn**. Trên điện thoại, thanh dưới có Từ vựng, Học, Thống kê, Cài đặt; Hướng dẫn mở bằng nút **?** ở trên cùng.
 - **Luyện viết tay** mở từ mục **Học**.
@@ -90,7 +99,7 @@ Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau
 - **Máy tính và điện thoại có danh sách ghim riêng.** "Điện thoại" là màn hình hẹp (≤ 860px) có thanh menu dưới; "máy tính" là màn hình rộng có menu trái.
 - Danh sách ghim lưu trong `vocab-data.json` trên Google Drive, mục `prefs.pins.desktop` và `prefs.pins.mobile`, mỗi mục có `list` và mốc thời gian `at`. Vì vậy ghim không mất khi xoá dữ liệu trình duyệt hay đổi máy; chỉ mất khi bạn bỏ ghim. Nếu hai máy cùng loại sửa lệch nhau, danh sách sửa sau cùng được giữ.
 
-## Học từ vựng qua hình ảnh, video (Học → Học từ vựng qua hình ảnh, video)
+## Học qua hình ảnh, video (Học → Luyện dùng từ trong câu → Học qua hình ảnh, video)
 - **Thông tin từ**: phiên âm, các nghĩa, đồng nghĩa / trái nghĩa, câu ví dụ. Có nút đọc, đọc chậm, thu âm và so sánh.
 - **Mỗi nghĩa một hình**: mỗi dòng trong ô *Nghĩa* là một nghĩa. Ảnh có thể lấy từ:
   - kho ảnh giấy phép mở **Openverse** hoặc **Wikimedia Commons** (miễn phí, không cần khoá API);

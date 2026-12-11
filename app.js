@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -125,7 +125,7 @@ const DEFAULT_SETTINGS = {
   autoSync: true,
   accent: 'en-US', voiceURI: '', rate: 0.9, autoSpeak: true,
   theme: 'auto', sessionSize: 20, newPerSession: 10, dailyGoal: 20,
-  studySource: 'due', direction: 'en-vi'
+  studySource: 'due', direction: 'en-vi', modeOpts: {}
 };
 
 const Store = {
@@ -1026,8 +1026,8 @@ function pinFeatures() {
     listen: { label: 'Nghe & chép', short: 'Nghe chép', icon: 'headphones', run: () => startSession('listen'), on: () => current === 'study' && Study.active && Study.mode === 'listen' },
     write: { label: 'Luyện viết tay', short: 'Viết tay', icon: 'pen', run: () => startSession('write'), on: () => current === 'write' },
     visual: { label: 'Học qua hình ảnh, video', short: 'Hình ảnh', icon: 'image', run: () => startSession('visual'), on: () => current === 'visual' },
-    sentence: { label: 'Đặt câu với từ vựng', short: 'Đặt câu', icon: 'chat', run: () => go('sentence'), on: () => current === 'sentence' },
-    reading: { label: 'Ứng dụng đọc hiểu', short: 'Đọc hiểu', icon: 'article', run: () => go('reading'), on: () => current === 'reading' }
+    sentence: { label: 'Đặt câu với từ vựng', short: 'Đặt câu', icon: 'chat', run: () => startSession('sentence'), on: () => current === 'sentence' },
+    reading: { label: 'Ứng dụng đọc hiểu', short: 'Đọc hiểu', icon: 'article', run: () => startSession('reading'), on: () => current === 'reading' }
   };
   if (typeof GAME_DEF === 'object') for (const [k, g] of Object.entries(GAME_DEF))
     F['g-' + k] = { label: g.name, short: g.name.replace(/ từ vựng$/, '').replace('Nghe & chọn nghĩa', 'Nghe chọn'), icon: g.icon, run: () => startGame(k), on: () => current === 'games' && Games.cur === k };
@@ -1099,6 +1099,31 @@ function updateBadges() {
    MÀN HÌNH: DANH SÁCH TỪ VỰNG
    ========================================================= */
 const ListState = { q: '', filter: 'all', sort: 'new', tag: '', limit: 60 };
+/* Giải thích các nhóm từ: Đến hạn ôn, Mới, Đang học, Đã thuộc, Đánh dấu */
+function groupHelpHTML() {
+  let open = false; try { open = localStorage.getItem('vn.grpHelp') === '1'; } catch { /* ignore */ }
+  const s = Store.settings;
+  return `<details class="card grp-help" id="grpHelp" ${open ? 'open' : ''}>
+    <summary>${icon('help', 'sm')}<b>Các nhóm từ này là gì?</b><span class="muted small">Vì sao có và giúp gì cho việc học</span></summary>
+    <p class="gh-intro">Ứng dụng dùng phương pháp <b>ôn tập ngắt quãng</b> (spaced repetition): mỗi từ được hẹn ôn lại <b>đúng lúc bạn sắp quên</b>.
+      Nhớ tốt thì lần ôn sau cách xa hơn (1 ngày → 3 ngày → 1 tuần → vài tuần…), quên thì được ôn lại sớm.
+      Mỗi lần bạn ôn bằng <i>Thẻ ghi nhớ, Trắc nghiệm, Gõ từ</i> hoặc <i>Nghe &amp; chép</i>, ứng dụng tự xếp từ vào các nhóm dưới đây.</p>
+    <div class="gh-flow" aria-hidden="true"><span class="g-new">Mới</span>→<span class="g-learn">Đang học</span>→<span class="g-done">Đã thuộc</span></div>
+    <dl class="gh-list">
+      <div><dt><span class="gh-dot" style="--c:var(--primary)"></span>Mới</dt>
+        <dd><b>Hình thành:</b> từ bạn vừa thêm vào sổ, chưa ôn lần nào.<br><b>Tác dụng:</b> cho biết còn bao nhiêu từ chưa học. Mỗi phiên “Đến hạn ôn + từ mới” chỉ lấy thêm tối đa <b>${s.newPerSession}</b> từ mới (đổi ở Cài đặt) để bạn không bị quá tải.</dd></div>
+      <div><dt><span class="gh-dot" style="--c:var(--warn)"></span>Đang học</dt>
+        <dd><b>Hình thành:</b> từ đã ôn ít nhất 1 lần nhưng chưa vững (lần ôn kế tiếp còn cách dưới 21 ngày).<br><b>Tác dụng:</b> đây là những từ bạn đang ghi nhớ, cần ôn đều đặn. Trả lời đúng thì khoảng cách ôn tăng dần, trả lời “Quên” thì từ quay lại ôn sau 10 phút.</dd></div>
+      <div><dt><span class="gh-dot" style="--c:var(--danger)"></span>Đến hạn ôn</dt>
+        <dd><b>Hình thành:</b> từ đã học mà <b>hôm nay đã tới ngày hẹn ôn</b> (hoặc đã quá hạn).<br><b>Tác dụng:</b> ôn đúng lúc này giúp nhớ lâu nhất với ít công sức nhất. Bấm ô <b>Cần ôn ngay</b> ở trên để ôn hết các từ này.</dd></div>
+      <div><dt><span class="gh-dot" style="--c:var(--success)"></span>Đã thuộc</dt>
+        <dd><b>Hình thành:</b> bạn trả lời đúng nhiều lần liên tiếp đến mức lần ôn sau cách <b>từ 21 ngày trở lên</b>, hoặc bạn tự bấm <b>Đánh dấu đã thuộc</b> trong chi tiết từ.<br><b>Tác dụng:</b> cho thấy thành quả. Từ đạt mốc 21 ngày vẫn được hẹn ôn rất thưa để không quên; từ bạn tự đánh dấu thì không hẹn ôn nữa (bỏ dấu để học lại).</dd></div>
+      <div><dt><span class="gh-dot" style="--c:#eab308"></span>★ Đánh dấu</dt>
+        <dd><b>Hình thành:</b> từ bạn bấm ngôi sao ☆ trên danh sách hoặc trong chi tiết từ.<br><b>Tác dụng:</b> gom những từ quan trọng, hay nhầm hoặc cần cho kỳ thi để ôn riêng: ở trang Học chọn <i>Học từ nào? → ★ Từ đã đánh dấu</i>.</dd></div>
+    </dl>
+    <p class="small muted">Một từ có thể vừa “Đang học” vừa “Đến hạn ôn”, hoặc vừa thuộc nhóm nào đó vừa được “★ Đánh dấu”. Chạm vào từng nhóm ở hàng trên để lọc danh sách.</p>
+  </details>`;
+}
 
 function renderList() {
   const view = $('#view');
@@ -1128,7 +1153,9 @@ function renderList() {
       ${tags.length ? `<select class="input" id="tagSel" style="width:auto"><option value="">Mọi chủ đề</option>${tags.map(t => `<option ${ListState.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
     </div>
     <div class="chips" id="chips"></div>
+    ${groupHelpHTML()}
     <div class="word-list" id="wordList"></div>`;
+  $('#grpHelp')?.addEventListener('toggle', e => { try { localStorage.setItem('vn.grpHelp', e.target.open ? '1' : '0'); } catch { /* ignore */ } });
   $('#q').addEventListener('input', e => { ListState.q = e.target.value; ListState.limit = 60; renderListItems(); });
   $('#sort').addEventListener('change', e => { ListState.sort = e.target.value; renderListItems(); });
   $('#tagSel')?.addEventListener('change', e => { ListState.tag = e.target.value; renderListItems(); });
@@ -1659,6 +1686,91 @@ function buildQueue(source, size) {
   return (size ? pool.slice(0, size) : pool).map(w => w.id);
 }
 
+/* ----- Cài đặt chung (Học từ nào / Số lượng từ / Chiều hỏi) + tuỳ chỉnh riêng từng thẻ ----- */
+const DIR_OPTS = [['en-vi', 'Anh → Việt'], ['vi-en', 'Việt → Anh'], ['mixed', 'Trộn lẫn']];
+const SIZE_OPTS = [5, 10, 20, 30, 50, 0];
+// Thẻ nào dùng mục nào: s = Học từ nào, n = Số lượng từ, d = Chiều hỏi
+const MODE_FIELDS = { flash: 'snd', quiz: 'snd', type: 'snd', listen: 'sn', write: 'sn', visual: 'sn', sentence: 'sn', reading: 's' };
+const modeFields = k => MODE_FIELDS[k] || (k.startsWith('g-') ? 'sn' : '');
+function srcOptions() {
+  const words = Store.words, s = Store.settings;
+  const due = words.filter(isDue).length, fresh = words.filter(w => status(w) === 'new').length;
+  return [['due', `Đến hạn ôn + từ mới (${due} + ${Math.min(fresh, s.newPerSession)})`], ['all', `Tất cả các từ (${words.length})`],
+    ['unlearned', 'Chưa thuộc'], ['hard', 'Từ hay sai'], ['recent', 'Từ mới thêm gần đây'], ['starred', '★ Từ đã đánh dấu'],
+    ...allTags().map(t => ['tag:' + t, 'Chủ đề: ' + t])];
+}
+const globalOpts = () => { const s = Store.settings; return { source: s.studySource, size: +s.sessionSize, dir: s.direction }; };
+const customOpts = k => Store.settings.modeOpts?.[k] || null;
+function modeOpts(k) {
+  const g = globalOpts(), c = customOpts(k);
+  if (!c) return { ...g, custom: false };
+  const f = modeFields(k);
+  return { source: f.includes('s') ? c.source : g.source, size: f.includes('n') ? +c.size : g.size, dir: f.includes('d') ? c.dir : g.dir, custom: true };
+}
+function optSummary(o, k) {
+  const f = modeFields(k), src = (srcOptions().find(x => x[0] === o.source)?.[1] || 'Tất cả các từ').replace(/\s*\(.*\)$/, '');
+  return [f.includes('s') && src, f.includes('n') && (o.size ? `${o.size} từ` : 'tất cả số từ'), f.includes('d') && DIR_OPTS.find(x => x[0] === o.dir)?.[1]].filter(Boolean).join(' · ');
+}
+function optSelects(o, pre, f = 'snd') {
+  return `${f.includes('s') ? `<div class="field"><label for="${pre}Source">Học từ nào?</label>
+      <select id="${pre}Source">${srcOptions().map(([v, l]) => `<option value="${esc(v)}" ${o.source === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` : ''}
+    ${f.includes('n') ? `<div class="field"><label for="${pre}Size">Số lượng từ muốn học</label>
+      <select id="${pre}Size">${SIZE_OPTS.map(n => `<option value="${n}" ${+o.size === n ? 'selected' : ''}>${n || 'Tất cả'}</option>`).join('')}</select></div>` : ''}
+    ${f.includes('d') ? `<div class="field"><label for="${pre}Dir">Chiều hỏi</label>
+      <select id="${pre}Dir">${DIR_OPTS.map(([v, l]) => `<option value="${v}" ${o.dir === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}`;
+}
+/* Nút ⚙ trên thẻ + dòng “Cài đặt riêng” khi thẻ đang dùng cài đặt riêng */
+function optBtn(k, label) {
+  const c = !!customOpts(k);
+  return `<button type="button" class="opt-btn ${c ? 'on' : ''}" data-mopt="${k}" title="${c ? 'Thẻ này đang dùng cài đặt riêng – bấm để xem/đổi' : 'Chỉnh riêng Học từ nào, Số lượng từ… cho thẻ này'}" aria-label="Tuỳ chỉnh ${esc(label)}">${icon('settings', 'sm')}</button>`;
+}
+function optLine(k) {
+  return customOpts(k) ? `<span class="mode-opt">${icon('settings', 'sm')}Riêng: ${esc(optSummary(modeOpts(k), k))}</span>` : '';
+}
+function modeCard(k, { ic, c, label, desc, attr = `data-mode="${k}"` }) {
+  return `<div class="mode-wrap"><button class="mode" ${attr}><div class="ic ${c}">${icon(ic)}</div><div><b>${label}</b><span>${desc}</span>${optLine(k)}</div></button>${optBtn(k, label)}${pinBtn(k, label)}</div>`;
+}
+function openModeOpts(k) {
+  const F = pinFeatures(), name = F[k]?.label || k, f = modeFields(k);
+  if (!f) return;
+  let d = $('#modeOptDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'modeOptDlg'; d.className = 'dlg mopt-dlg'; document.body.appendChild(d); }
+  const c = customOpts(k), o = modeOpts(k);
+  d.innerHTML = `<div class="dlg-head"><h2>Tuỳ chỉnh: ${esc(name)}</h2><button type="button" class="icon-btn" data-close aria-label="Đóng">${icon('x')}</button></div>
+    <div class="dlg-body">
+      <div class="mopt-choice" role="radiogroup">
+        <label class="${c ? '' : 'on'}"><input type="radio" name="mopt" value="global" ${c ? '' : 'checked'}><span><b>Dùng cài đặt chung</b><small>${esc(optSummary(globalOpts(), k))}</small></span></label>
+        <label class="${c ? 'on' : ''}"><input type="radio" name="mopt" value="custom" ${c ? 'checked' : ''}><span><b>Dùng cài đặt riêng cho thẻ này</b><small>Không ảnh hưởng tới các thẻ khác</small></span></label>
+      </div>
+      <div class="mopt-fields ${c ? '' : 'dim'}">${optSelects(o, 'mo', f)}</div>
+      ${k === 'reading' ? '<p class="small muted">Số từ trong mỗi đoạn văn chọn ngay trong trang Đọc hiểu.</p>' : ''}
+    </div>
+    <div class="dlg-foot"><span class="spacer" style="flex:1"></span><button type="button" class="btn" data-close>Huỷ</button><button type="button" class="btn" data-mopt-save="${k}">Lưu</button><button type="button" class="btn primary" data-mopt-save="${k}" data-start="1">${icon('play', 'sm')}Lưu &amp; bắt đầu</button></div>`;
+  const sync = () => { const cu = d.querySelector('[name=mopt]:checked').value === 'custom'; d.querySelector('.mopt-fields').classList.toggle('dim', !cu); d.querySelectorAll('.mopt-choice label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)); };
+  d.querySelectorAll('[name=mopt]').forEach(r => r.onchange = sync);
+  // đổi một ô ⇒ tự chuyển sang “cài đặt riêng”
+  d.querySelectorAll('.mopt-fields select').forEach(sel => sel.onchange = () => { d.querySelector('[value=custom]').checked = true; sync(); });
+  d.querySelectorAll('[data-close]').forEach(b => b.onclick = () => d.close());
+  d.querySelectorAll('[data-mopt-save]').forEach(b => b.onclick = () => {
+    const s = Store.settings;
+    s.modeOpts = { ...(s.modeOpts || {}) };
+    if (d.querySelector('[name=mopt]:checked').value === 'custom') {
+      const g = globalOpts();
+      s.modeOpts[k] = { source: $('#moSource')?.value ?? g.source, size: +($('#moSize')?.value ?? g.size), dir: $('#moDir')?.value ?? g.dir };
+    } else delete s.modeOpts[k];
+    Store.saveSettings();
+    d.close();
+    if (k === 'reading') Read.passage = null;
+    if (k === 'sentence') Sent.poolIds = null;
+    if (b.dataset.start) { F[k]?.run(); return; }
+    toast(customOpts(k) ? `“${name}” dùng cài đặt riêng` : `“${name}” dùng cài đặt chung`, 'success');
+    if (current === 'study' && !Study.active) renderStudy(); else if (current === 'games' && !Games.cur) renderGames(); else if (current === 'reading') renderReading();
+  });
+  d.showModal();
+}
+/* Danh sách từ (id) cho một thẻ theo cài đặt của thẻ đó */
+const modeIds = k => { const o = modeOpts(k); return buildQueue(o.source, o.size); };
+
 function renderStudy() {
   if (Study.active) return renderSession();
   const view = $('#view');
@@ -1672,10 +1784,7 @@ function renderStudy() {
   const fresh = words.filter(w => status(w) === 'new').length;
   const today = Store.data.log[dayKey()] || {};
   const pct = Math.min(100, Math.round(100 * (today.reviews || 0) / Math.max(1, s.dailyGoal)));
-  const tags = allTags();
-  const srcOpts = [['due', `Đến hạn ôn + từ mới (${due} + ${Math.min(fresh, s.newPerSession)})`], ['all', `Tất cả các từ (${words.length})`],
-    ['unlearned', 'Chưa thuộc'], ['hard', 'Từ hay sai'], ['recent', 'Từ mới thêm gần đây'], ['starred', '★ Từ đã đánh dấu'],
-    ...tags.map(t => ['tag:' + t, 'Chủ đề: ' + t])];
+  const nCustom = Object.keys(s.modeOpts || {}).length;
   view.innerHTML = `
     <section class="card study-hero">
       <div>
@@ -1684,50 +1793,50 @@ function renderStudy() {
       </div>
       <div class="goal"><div class="ring" style="--p:${pct}"><div>${today.reviews || 0}<small>/${s.dailyGoal} lượt</small></div></div></div>
     </section>
-    <div class="card opts">
-      <div class="field"><label for="stSource">Học từ nào?</label>
-        <select id="stSource">${srcOpts.map(([v, l]) => `<option value="${esc(v)}" ${s.studySource === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-      <div class="field"><label for="stSize">Số lượng</label>
-        <select id="stSize">${[5, 10, 20, 30, 50, 0].map(n => `<option value="${n}" ${+s.sessionSize === n ? 'selected' : ''}>${n || 'Tất cả'}</option>`).join('')}</select></div>
-      <div class="field"><label for="stDir">Chiều hỏi</label>
-        <select id="stDir">${[['en-vi', 'Anh → Việt'], ['vi-en', 'Việt → Anh'], ['mixed', 'Trộn lẫn']].map(([v, l]) => `<option value="${v}" ${s.direction === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    </div>
+    <section class="card opts-global">
+      <div class="og-head">${icon('settings', 'sm')}<b>Cài đặt chung cho tất cả các thẻ bên dưới</b></div>
+      <p class="og-sub">Thay đổi ở đây áp dụng cho mọi thẻ học, ôn tập và trò chơi. Muốn một thẻ học khác đi, bấm nút ${icon('settings', 'sm')} trên thẻ đó.${nCustom ? ` Hiện có <b>${nCustom}</b> thẻ dùng cài đặt riêng.` : ''}</p>
+      <div class="opts">${optSelects(globalOpts(), 'st')}</div>
+    </section>
+    <h3 class="sec-title">Ghi nhớ từ vựng</h3>
     <div class="mode-grid">
-      <div class="mode-wrap"><button class="mode" data-mode="flash"><div class="ic c1">${icon('cards')}</div><div><b>Thẻ ghi nhớ</b><span>Lật thẻ rồi tự chấm: Quên, Khó, Nhớ hay Dễ. Ứng dụng tự hẹn ngày ôn lại.</span></div></button>${pinBtn('flash', 'Thẻ ghi nhớ')}</div>
-      <div class="mode-wrap"><button class="mode" data-mode="quiz"><div class="ic c2">${icon('quiz')}</div><div><b>Trắc nghiệm</b><span>Chọn nghĩa đúng trong 4 đáp án.</span></div></button>${pinBtn('quiz', 'Trắc nghiệm')}</div>
-      <div class="mode-wrap"><button class="mode" data-mode="type"><div class="ic c3">${icon('keyboard')}</div><div><b>Gõ từ</b><span>Xem nghĩa và gõ lại từ tiếng Anh cho đúng chính tả.</span></div></button>${pinBtn('type', 'Gõ từ')}</div>
-      <div class="mode-wrap"><button class="mode" data-mode="listen"><div class="ic c5">${icon('headphones')}</div><div><b>Nghe & chép</b><span>Nghe máy đọc rồi gõ lại từ bạn nghe được.</span></div></button>${pinBtn('listen', 'Nghe & chép')}</div>
-      <div class="mode-wrap"><button class="mode" data-mode="write"><div class="ic c4">${icon('pen')}</div><div><b>Luyện viết tay</b><span>Viết từ bằng ngón tay / bút trên màn hình.</span></div></button>${pinBtn('write', 'Luyện viết tay')}</div>
-      <div class="mode-wrap"><button class="mode" data-mode="visual"><div class="ic c8">${icon('image')}</div><div><b>Học từ vựng qua hình ảnh, video</b><span>Mỗi nghĩa một hình. Đặt câu theo hình, dịch nghĩa, thu âm, kiểm tra ngữ pháp, xem video.</span></div></button>${pinBtn('visual', 'Học từ vựng qua hình ảnh, video')}</div>
+      ${modeCard('flash', { ic: 'cards', c: 'c1', label: 'Thẻ ghi nhớ', desc: 'Lật thẻ rồi tự chấm: Quên, Khó, Nhớ hay Dễ. Ứng dụng tự hẹn ngày ôn lại.' })}
+      ${modeCard('quiz', { ic: 'quiz', c: 'c2', label: 'Trắc nghiệm', desc: 'Chọn nghĩa đúng trong 4 đáp án.' })}
+      ${modeCard('type', { ic: 'keyboard', c: 'c3', label: 'Gõ từ', desc: 'Xem nghĩa và gõ lại từ tiếng Anh cho đúng chính tả.' })}
+      ${modeCard('listen', { ic: 'headphones', c: 'c5', label: 'Nghe &amp; chép', desc: 'Nghe máy đọc rồi gõ lại từ bạn nghe được.' })}
+      ${modeCard('write', { ic: 'pen', c: 'c4', label: 'Luyện viết tay', desc: 'Viết từ bằng ngón tay / bút trên màn hình.' })}
     </div>
     <h3 class="sec-title">Luyện dùng từ trong câu</h3>
     <div class="mode-grid">
-      <div class="mode-wrap"><button class="mode" data-go="sentence"><div class="ic c6">${icon('chat')}</div><div><b>Đặt câu với từ vựng</b><span>Viết tay, gõ phím hoặc nói để đặt câu. Nghe đọc lại và kiểm tra ngữ pháp.</span></div></button>${pinBtn('sentence', 'Đặt câu với từ vựng')}</div>
-      <div class="mode-wrap"><button class="mode" data-go="reading"><div class="ic c7">${icon('article')}</div><div><b>Ứng dụng đọc hiểu</b><span>Đọc đoạn văn có các từ cần học, nghe đọc mẫu, làm bài điền từ.</span></div></button>${pinBtn('reading', 'Ứng dụng đọc hiểu')}</div>
+      ${modeCard('sentence', { ic: 'chat', c: 'c6', label: 'Đặt câu với từ vựng', desc: 'Viết tay, gõ phím hoặc nói để đặt câu. Nghe đọc lại và kiểm tra ngữ pháp.' })}
+      ${modeCard('reading', { ic: 'article', c: 'c7', label: 'Ứng dụng đọc hiểu', desc: 'Đọc đoạn văn có các từ cần học, nghe đọc mẫu, làm bài điền từ.' })}
+      ${modeCard('visual', { ic: 'image', c: 'c8', label: 'Học qua hình ảnh, video', desc: 'Mỗi nghĩa một hình. Đặt câu theo hình, dịch nghĩa, thu âm, kiểm tra ngữ pháp, xem video.' })}
     </div>
     <h3 class="sec-title">Trò chơi từ vựng</h3>
     <div class="mode-grid">${typeof gameCards === 'function' ? gameCards() : ''}</div>`;
-  $('#stSource').onchange = e => { s.studySource = e.target.value; Store.saveSettings(); };
-  $('#stSize').onchange = e => { s.sessionSize = +e.target.value; Store.saveSettings(); };
-  $('#stDir').onchange = e => { s.direction = e.target.value; Store.saveSettings(); };
+  $('#stSource').onchange = e => { s.studySource = e.target.value; Store.saveSettings(); renderStudy(); };
+  $('#stSize').onchange = e => { s.sessionSize = +e.target.value; Store.saveSettings(); renderStudy(); };
+  $('#stDir').onchange = e => { s.direction = e.target.value; Store.saveSettings(); renderStudy(); };
 }
 
 function startSession(mode, ids) {
-  const s = Store.settings;
-  ids ||= buildQueue(s.studySource, +s.sessionSize);
+  const o = modeOpts(mode);
+  ids ||= buildQueue(o.source, o.size);
   if (!ids.length) {
-    toast(s.studySource === 'due' ? 'Không có từ đến hạn. Thử chọn “Tất cả các từ”.' : 'Không có từ nào phù hợp lựa chọn này.');
+    toast(o.source === 'due' ? 'Không có từ đến hạn. Thử chọn “Tất cả các từ” ở mục Học từ nào?' : 'Không có từ nào phù hợp lựa chọn “Học từ nào?” này.');
     return;
   }
   if (mode === 'write') { Write.ids = ids; Write.idx = 0; go('write'); return; }
   if (mode === 'visual') { visStart(ids); return; }
+  if (mode === 'sentence') { Sent.poolIds = ids; Sent.id = null; Sent.text = ''; Sent.result = null; Sent.hint = false; go('sentence'); return; }
+  if (mode === 'reading') { Read.passage = null; Read.quiz = null; go('reading'); return; }
   if ((mode === 'quiz') && Store.words.length < 2) { toast('Cần ít nhất 2 từ trong sổ để làm trắc nghiệm.'); return; }
-  Object.assign(Study, { active: true, mode, ids, idx: 0, correct: 0, wrong: 0, wrongIds: [], requeued: {}, revealed: false, answered: null, opts: null, dir: null, hint: false, total: ids.length });
+  Object.assign(Study, { active: true, mode, ids, idx: 0, correct: 0, wrong: 0, wrongIds: [], requeued: {}, revealed: false, answered: null, opts: null, dir: null, dirPref: o.dir, hint: false, total: ids.length });
   if (current !== 'study') go('study'); else renderSession();
 }
 function curDir() {
   if (Study.dir) return Study.dir;
-  const d = Store.settings.direction;
+  const d = Study.dirPref || Store.settings.direction;
   Study.dir = d === 'mixed' ? (Math.random() < .5 ? 'en-vi' : 'vi-en') : d;
   return Study.dir;
 }
@@ -2121,37 +2230,94 @@ function streak() {
 }
 function renderStats() {
   const view = $('#view');
-  const words = Store.words;
+  const words = Store.words, set = Store.settings, now = Date.now();
   const cnt = { new: 0, learning: 0, mastered: 0 };
   let reviews = 0, correct = 0, writes = 0;
   for (const w of words) { cnt[status(w)]++; reviews += w.stats.reviews; correct += w.stats.correct; writes += w.stats.writes; }
   const due = words.filter(isDue).length;
-  const tomorrow = words.filter(w => !w.learned && w.stats.reviews && w.srs.due > Date.now() && w.srs.due <= startOfDay() + 2 * DAY).length;
-  const days = [...Array(14)].map((_, i) => { const t = Date.now() - (13 - i) * DAY; const k = dayKey(t); return { k, t, d: Store.data.log[k] || {} }; });
-  const max = Math.max(1, ...days.map(x => x.d.reviews || 0));
+  const starred = words.filter(w => w.starred).length;
+  const noEx = words.filter(w => !w.examples.length).length;
   const total = Math.max(1, words.length);
   const hard = words.filter(w => w.stats.reviews >= 2 && w.stats.wrong > 0).sort((a, b) => a.stats.correct / a.stats.reviews - b.stats.correct / b.stats.reviews).slice(0, 8);
-  const addedWeek = words.filter(w => w.createdAt > Date.now() - 7 * DAY).length;
+  const addedWeek = words.filter(w => w.createdAt > now - 7 * DAY).length;
+  const today = Store.data.log[dayKey()] || {};
+  const goalPct = Math.min(100, Math.round(100 * (today.reviews || 0) / Math.max(1, set.dailyGoal)));
+  const acc = reviews ? Math.round(100 * correct / reviews) : 0;
+  const st = streak();
+  // 14 ngày qua: lượt ôn đúng / sai
+  const days = [...Array(14)].map((_, i) => { const t = now - (13 - i) * DAY; const k = dayKey(t); return { k, t, d: Store.data.log[k] || {} }; });
+  const max = Math.max(1, ...days.map(x => x.d.reviews || 0));
+  const dd = t => new Date(t).getDate() + '/' + (new Date(t).getMonth() + 1);
+  // Lịch ôn 7 ngày tới (hôm nay gồm cả từ quá hạn)
+  const sod = startOfDay();
+  const fc = [...Array(7)].map((_, i) => ({ t: sod + i * DAY, n: 0 }));
+  for (const w of words) {
+    if (w.learned || !w.stats.reviews) continue;
+    const i = Math.max(0, Math.floor((w.srs.due - sod) / DAY));
+    if (i < 7) fc[i].n++;
+  }
+  const fmax = Math.max(1, ...fc.map(x => x.n));
+  const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  // Lịch hoạt động 12 tuần (mỗi ô một ngày)
+  const actOf = d => Object.entries(d || {}).reduce((s, [k, v]) => s + (k === 'correct' || k === 'added' || typeof v !== 'number' ? 0 : v), 0);
+  const firstDay = sod - ((new Date(sod).getDay() + 6) % 7) * DAY - 11 * 7 * DAY;   // thứ Hai của 12 tuần trước
+  const cells = [...Array(84)].map((_, i) => { const t = firstDay + i * DAY; const d = Store.data.log[dayKey(t)]; return { t, n: t > now ? -1 : actOf(d), d: d || {} }; });
+  const hmax = Math.max(1, ...cells.map(c => c.n));
+  const lvl = n => n <= 0 ? 0 : Math.min(4, Math.ceil(4 * n / hmax));
+  const activeDays = cells.filter(c => c.n > 0).length;
+  // Gợi ý học
+  const tips = [];
+  if (due) tips.push({ ic: 'clock', c: 'danger', t: `<b>${due} từ đến hạn ôn</b> – bạn sắp quên những từ này, ôn ngay bây giờ là hiệu quả nhất.`, b: 'Ôn ngay', act: 'study-due' });
+  if (hard.length) tips.push({ ic: 'repeat', c: 'warn', t: `<b>${hard.length} từ hay quên</b> – ôn lại ngay bằng Thẻ ghi nhớ để nhớ chắc hơn.`, b: 'Ôn lại các từ này', act: 'study-hard' });
+  if (cnt.new) tips.push({ ic: 'plus', c: 'primary', t: `<b>${cnt.new} từ mới</b> chưa học lần nào – học ${Math.min(cnt.new, set.newPerSession)} từ hôm nay.`, b: 'Học từ mới', act: 'study-new' });
+  if ((today.reviews || 0) < set.dailyGoal) tips.push({ ic: 'target', c: 'primary', t: `Còn <b>${set.dailyGoal - (today.reviews || 0)} lượt ôn</b> nữa để đạt mục tiêu hôm nay (${set.dailyGoal} lượt).${!st ? ' Học 1 lượt để bắt đầu chuỗi ngày học.' : ''}` });
+  if (noEx && words.length) tips.push({ ic: 'chat', c: 'success', t: `<b>${noEx} từ chưa có câu ví dụ</b> – tự đặt câu giúp nhớ cách dùng từ.`, b: 'Đặt câu', act: 'go-sentence' });
+  if (starred) tips.push({ ic: 'star', c: 'warn', t: `<b>${starred} từ đã đánh dấu ★</b> – ôn riêng nhóm từ quan trọng.`, b: 'Ôn từ đánh dấu', act: 'study-starred' });
+  if (!tips.length) tips.push({ ic: 'check', c: 'success', t: words.length ? 'Tuyệt vời! Hôm nay bạn đã hoàn thành mọi việc. Hãy thêm từ mới để học tiếp nhé.' : 'Hãy thêm vài từ vào sổ để bắt đầu học.', b: 'Thêm từ', act: 'add' });
+  const legendRow = (k, c, label, n) => `<button type="button" class="dist-row" data-act="filter-${k}" title="Xem các từ ${label.toLowerCase()} trong sổ"><span class="sw" style="--c:${c}"></span><span>${label}</span><b>${n}</b><span class="muted small">${Math.round(100 * n / total)}%</span>${icon('right', 'sm')}</button>`;
   view.innerHTML = `
+    <section class="card tips">
+      <h3>${icon('sparkle', 'sm')}Gợi ý cho bạn hôm nay</h3>
+      <ul class="tip-list">${tips.slice(0, 5).map(x => `<li><span class="tip-ic t-${x.c}">${icon(x.ic, 'sm')}</span><span class="tip-t">${x.t}</span>${x.b ? `<button class="btn sm ${x.c === 'danger' ? 'primary' : 'soft'}" data-act="${x.act}">${x.b}</button>` : ''}</li>`).join('')}</ul>
+    </section>
     <div class="stats-grid">
-      <div class="card stat"><div class="k">${icon('book', 'sm')}Tổng số từ</div><div class="v">${words.length}</div><div class="s">+${addedWeek} trong 7 ngày qua</div></div>
-      <div class="card stat"><div class="k">${icon('flame', 'sm')}Chuỗi ngày học</div><div class="v">${streak()}</div><div class="s">ngày liên tiếp</div></div>
-      <div class="card stat"><div class="k">${icon('clock', 'sm')}Đến hạn ôn</div><div class="v">${due}</div><div class="s">${tomorrow} từ đến hạn ngày mai</div></div>
-      <div class="card stat"><div class="k">${icon('target', 'sm')}Tỉ lệ nhớ đúng</div><div class="v">${reviews ? Math.round(100 * correct / reviews) : 0}%</div><div class="s">${reviews} lượt ôn · ${writes} lượt viết</div></div>
+      <div class="card stat"><div class="k">${icon('target', 'sm')}Hôm nay</div><div class="v">${today.reviews || 0}<small>/${set.dailyGoal}</small></div>
+        <div class="meter" title="${goalPct}% mục tiêu"><i style="width:${goalPct}%"></i></div><div class="s">${goalPct >= 100 ? 'Đã đạt mục tiêu 🎉' : `${goalPct}% mục tiêu lượt ôn`}</div></div>
+      <div class="card stat"><div class="k">${icon('flame', 'sm')}Chuỗi ngày học</div><div class="v">${st}<small> ngày</small></div><div class="s">${activeDays} ngày có học trong 12 tuần</div></div>
+      <div class="card stat"><div class="k">${icon('book', 'sm')}Tổng số từ</div><div class="v">${words.length}</div><div class="s">+${addedWeek} từ trong 7 ngày qua</div></div>
+      <div class="card stat"><div class="k">${icon('check', 'sm')}Tỉ lệ nhớ đúng</div><div class="v">${acc}<small>%</small></div>
+        <div class="meter ok" title="${correct}/${reviews} lượt đúng"><i style="width:${acc}%"></i></div><div class="s">${reviews} lượt ôn · ${writes} lượt viết</div></div>
     </div>
     <div class="two-col">
       <div class="card pad"><h3>Lượt ôn tập 14 ngày qua</h3>
-        <div class="bars">${days.map((x, i) => `<div class="bar" title="${x.k}: ${x.d.reviews || 0} lượt ôn, ${x.d.correct || 0} đúng, ${x.d.added || 0} từ mới, ${x.d.writes || 0} lượt viết">
-          <span class="n">${x.d.reviews || ''}</span>
-          <div class="col ${!x.d.reviews ? 'zero' : ''} ${i === 13 ? 'today' : ''}" style="height:${100 * (x.d.reviews || 0) / max}%"></div>
-          <span class="d">${i === 13 ? 'H.nay' : new Date(x.t).getDate() + '/' + (new Date(x.t).getMonth() + 1)}</span></div>`).join('')}</div>
+        <div class="legend"><span style="--c:var(--success)">Nhớ đúng</span><span style="--c:var(--danger)">Chưa đúng</span></div>
+        <div class="bars">${days.map((x, i) => { const r = x.d.reviews || 0, c = Math.min(r, x.d.correct || 0); return `<div class="bar" title="${dd(x.t)}: ${r} lượt ôn (${c} đúng, ${r - c} chưa đúng) · ${x.d.added || 0} từ mới · ${x.d.writes || 0} lượt viết">
+          <span class="n">${r || ''}</span>
+          <div class="stack ${i === 13 ? 'today' : ''}" style="height:${100 * r / max}%">${r - c ? `<i class="bad" style="flex:${r - c}"></i>` : ''}${c ? `<i class="ok" style="flex:${c}"></i>` : ''}</div>
+          ${r ? '' : '<div class="col zero"></div>'}
+          <span class="d">${i === 13 ? 'H.nay' : dd(x.t)}</span></div>`; }).join('')}</div>
       </div>
       <div class="card pad"><h3>Mức độ ghi nhớ</h3>
         <div class="dist"><i style="width:${100 * cnt.mastered / total}%;background:var(--success)"></i><i style="width:${100 * cnt.learning / total}%;background:var(--warn)"></i><i style="width:${100 * cnt.new / total}%;background:var(--primary)"></i></div>
-        <div class="legend"><span style="--c:var(--success)">Đã thuộc: <b>${cnt.mastered}</b></span><span style="--c:var(--warn)">Đang học: <b>${cnt.learning}</b></span><span style="--c:var(--primary)">Mới: <b>${cnt.new}</b></span></div>
-        <h3 style="margin-top:22px">Từ hay quên nhất</h3>
-        ${hard.length ? `<ul class="hard-list">${hard.map(w => `<li data-open="${w.id}"><b>${esc(w.word)}</b><span class="muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(w.meaning.split('\n')[0])}</span><span class="pct">${Math.round(100 * w.stats.correct / w.stats.reviews)}%</span></li>`).join('')}</ul>
-          <button class="btn soft w100" style="margin-top:12px" data-act="study-hard">${icon('repeat', 'sm')}Ôn lại các từ này</button>` : '<p class="muted small">Chưa có dữ liệu. Hãy học vài phiên nhé!</p>'}
+        <div class="dist-rows">${legendRow('mastered', 'var(--success)', 'Đã thuộc', cnt.mastered)}${legendRow('learning', 'var(--warn)', 'Đang học', cnt.learning)}${legendRow('new', 'var(--primary)', 'Mới', cnt.new)}</div>
+        <h3 style="margin-top:20px">Từ hay quên nhất</h3>
+        ${hard.length ? `<ul class="hard-list">${hard.map(w => { const p = Math.round(100 * w.stats.correct / w.stats.reviews); return `<li data-open="${w.id}"><b>${esc(w.word)}</b><span class="muted small hl-m">${esc(w.meaning.split('\n')[0])}</span><span class="hl-bar" title="Nhớ đúng ${p}%"><i style="width:${p}%"></i></span><span class="pct">${p}%</span></li>`; }).join('')}</ul>
+          <button class="btn soft w100" style="margin-top:12px" data-act="study-hard">${icon('repeat', 'sm')}Ôn lại các từ này</button>` : '<p class="muted small">Chưa có từ nào hay quên. Hãy học vài phiên nhé!</p>'}
+      </div>
+    </div>
+    <div class="two-col" style="margin-top:16px">
+      <div class="card pad"><h3>Lịch ôn tập 7 ngày tới</h3>
+        <p class="small muted" style="margin:0 0 4px">Số từ được hẹn ôn mỗi ngày. Ôn đều mỗi ngày để không bị dồn bài.</p>
+        <div class="bars fc">${fc.map((x, i) => `<div class="bar" title="${i ? WD[new Date(x.t).getDay()] + ' ' + dd(x.t) : 'Hôm nay (gồm cả từ quá hạn)'}: ${x.n} từ cần ôn">
+          <span class="n">${x.n || ''}</span><div class="col ${x.n ? '' : 'zero'} ${i ? '' : 'today'}" style="height:${100 * x.n / fmax}%"></div>
+          <span class="d">${i ? WD[new Date(x.t).getDay()] : 'H.nay'}</span></div>`).join('')}</div>
+        ${fc[0].n ? `<button class="btn primary w100" style="margin-top:12px" data-act="study-due">${icon('play', 'sm')}Ôn ${fc[0].n} từ của hôm nay</button>` : ''}
+      </div>
+      <div class="card pad"><h3>Hoạt động 12 tuần</h3>
+        <p class="small muted" style="margin:0 0 8px">Mỗi ô là một ngày; màu càng đậm là học càng nhiều (ôn, viết, đặt câu, đọc, chơi).</p>
+        <div class="heat-wrap"><div class="heat-days" aria-hidden="true"><span>T2</span><span></span><span>T4</span><span></span><span>T6</span><span></span><span>CN</span></div>
+        <div class="heat">${cells.map(c => `<i class="h${c.n < 0 ? 'x' : lvl(c.n)}" title="${dd(c.t)}: ${c.n < 0 ? '' : c.n ? c.n + ' hoạt động (' + (c.d.reviews || 0) + ' lượt ôn)' : 'không học'}"></i>`).join('')}</div></div>
+        <div class="heat-leg small muted">Ít <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> Nhiều</div>
       </div>
     </div>`;
 }
@@ -2499,6 +2665,8 @@ document.addEventListener('click', e => {
   if (open) { openDetail(open.dataset.open); return; }
   const filter = t.closest('[data-filter]');
   if (filter) { ListState.filter = filter.dataset.filter; ListState.limit = 60; renderListItems(); return; }
+  const mo = t.closest('[data-mopt]');
+  if (mo) { openModeOpts(mo.dataset.mopt); return; }
   const mode = t.closest('[data-mode]');
   if (mode) { startSession(mode.dataset.mode); return; }
   const rq = t.closest('[data-rate-q]');
@@ -2521,8 +2689,12 @@ document.addEventListener('click', e => {
     case 'add-q': openEditor(null, ListState.q.trim()); break;
     case 'sample': addSampleWords(); break;
     case 'more': ListState.limit += 100; renderListItems(); break;
-    case 'study-due': Store.settings.studySource = 'due'; Store.saveSettings(); startSession('flash'); break;
+    case 'study-due': startSession('flash', buildQueue('due', +Store.settings.sessionSize)); break;
     case 'study-hard': startSession('flash', buildQueue('hard', 20)); break;
+    case 'study-new': { const ids = shuffle(Store.words.filter(w => status(w) === 'new' && !w.learned)).slice(0, Store.settings.newPerSession).map(w => w.id); if (ids.length) startSession('flash', ids); break; }
+    case 'study-starred': startSession('flash', buildQueue('starred', 0)); break;
+    case 'go-sentence': Sent.poolIds = Store.words.filter(w => !w.examples.length).map(w => w.id); Sent.id = null; go('sentence'); break;
+    case 'filter-new': case 'filter-learning': case 'filter-mastered': ListState.filter = act.slice(7); ListState.limit = 60; go('list'); break;
     case 'reveal': revealCard(); break;
     case 'next': nextCard(); break;
     case 'hint': Study.hint = true; Study.typed = $('#typeIn')?.value || ''; renderSession(); break;
@@ -2925,7 +3097,11 @@ function cidFileBox(where) {
       <div class="cid-links">${links.join('<span aria-hidden="true">·</span>')}</div>
       ${canDel ? `<div class="cid-danger"><button type="button" class="btn sm danger-ghost" data-act="cid-delete">${icon('trash', 'sm')}Xoá file khỏi máy…</button>
         <span class="tiny muted">Xoá vĩnh viễn, không khôi phục được</span></div>` : ''}</details>` : '';
-  return `<div class="cid-box">${body}${form}${manage}</div>`;
+  const html = `<div class="cid-box">${body}${form}${manage}</div>`;
+  // Màn hình kết nối: gọi đơn giản là “mã kết nối”, bỏ link hướng dẫn tạo mã
+  return where !== 'gate' ? html : html.replace(/\s*Chưa có Client ID\? <a href="#" data-cid-guide>Xem hướng dẫn tạo mã<\/a>\./, '')
+    .replace(/Dán Google OAuth Client ID/g, 'Dán mã kết nối').replace(/Mã Client ID/g, 'Mã kết nối').replace(/Client ID mới/g, 'Mã kết nối mới')
+    .replace(/Client ID/g, 'mã kết nối');
 }
 function refreshCidUI() {
   if (AppGate.info?.cidHash && CidFile.state === 'loaded' && CidFile._ownerFor !== CidFile.value) { checkCidOwner(); return; }
@@ -2995,12 +3171,12 @@ function renderGate() {
     <h2>${back ? 'Chào mừng bạn trở lại!' : 'Chào mừng đến với VocabNote'}</h2>
     <p class="muted">Sổ từ vựng được lưu trong <b>một file duy nhất</b> trên Google Drive của bạn, dùng chung cho mọi máy tính và điện thoại.</p>
     <div class="gate-step">
-      <div class="gs-title"><span class="num">1</span>Mã Google OAuth Client ID</div>
+      <div class="gs-title"><span class="num">1</span>Mã kết nối</div>
       ${cidFileBox('gate')}
     </div>
     <div class="gate-step ${gatePushed ? '' : 'dim'}">
       <div class="gs-title"><span class="num">2</span>Kết nối file dữ liệu trên Google Drive</div>
-      <input id="gateCid" class="cid-view" type="password" readonly value="${esc(gatePushed)}" placeholder="Mã sẽ hiện ở đây sau bước 1" aria-label="Client ID dùng để kết nối">
+      <input id="gateCid" class="cid-view" type="password" readonly value="${esc(gatePushed)}" placeholder="Mã sẽ hiện ở đây sau bước 1" aria-label="Mã dùng để kết nối">
       ${AppGate.email() ? `<div class="acct-fixed">${icon('cloud', 'sm')}<span>Kết nối Google Drive của <b>${esc(AppGate.email())}</b><br><span class="small muted">tài khoản bạn đã đăng nhập ứng dụng</span></span></div>` : (() => {
         const known = CidAcct.get(gatePushed || CidFile.value) || Drive.email;
         return known ? `<div class="acct-choice" role="radiogroup" aria-label="Tài khoản Google">
@@ -3015,13 +3191,9 @@ function renderGate() {
         <span class="muted">Ứng dụng tìm thư mục và file này trong Drive của tài khoản bạn chọn: <b>đã có</b> thì tải lên để dùng, <b>chưa có</b> thì tự tạo mới.</span>
       </div>
     </div>
-    <div class="gate-note small"><b>ⓘ Lưu ý:</b> mỗi <b>Client ID</b> dùng với mỗi <b>tài khoản Google</b> ứng với đúng <b>1 thư mục ${FOLDER}</b> và <b>1 file ${FNAME}</b>.
-      <ul><li>Đổi tài khoản Google: ứng dụng dùng thư mục và file trong Drive của tài khoản đó (tự tạo nếu chưa có).</li>
-        <li>Đổi sang Client ID khác: ứng dụng <b>không thấy</b> file cũ (Google chỉ cho ứng dụng thấy file do chính Client ID đó tạo ra) nên sẽ tạo thư mục và file mới. Muốn dùng dữ liệu cũ, hãy dùng lại đúng Client ID cũ.</li></ul></div>
     ${back && Store.words.length ? `<button class="btn ghost w100" data-act="gate-offline">Học tạm với dữ liệu đã tải lần trước (${Store.words.length} từ)</button>` : ''}
     <div class="gate-err" id="gateErr">${esc(gateMsg)}</div>
     <div class="gate-links">
-      <button type="button" class="btn ghost w100" data-cid-guide>${icon('book', 'sm')}Hướng dẫn tạo Client ID &amp; kết nối Google Drive</button>
       <button type="button" class="link-btn" data-help-dlg>${icon('help', 'sm')}Giới thiệu &amp; hướng dẫn sử dụng</button></div>
   </div>`;
 }

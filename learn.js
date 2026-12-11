@@ -16,6 +16,8 @@ Object.assign(VIEWS, {
 
 /* ---------- Tiện ích chung ---------- */
 const wordPool = () => Store.words.filter(w => w.word.trim() && w.meaning.trim());
+// Từ theo “Học từ nào? / Số lượng từ” của một thẻ (cài đặt chung hoặc riêng của thẻ đó)
+const idsToPool = ids => { const ok = new Set(wordPool().map(w => w.id)); return ids.map(id => Store.byId(id)).filter(w => w && ok.has(w.id)); };
 const shortMeaning = (w, n = 46) => { const m = w.meaning.split('\n')[0].replace(/^\([^)]*\)\s*/, '').trim(); return m.length > n ? m.slice(0, n - 1).trim() + '…' : m; };
 const backToStudy = () => `<div class="sub-head"><button type="button" class="btn ghost sm" data-go="study">${icon('left', 'sm')}Về trang Học</button></div>`;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -71,12 +73,17 @@ const Reader = {
 /* =========================================================
    1. ĐẶT CÂU VỚI TỪ VỰNG
    ========================================================= */
-const Sent = { id: null, mode: 'type', text: '', result: null, hint: false, pad: null, rec: null, listening: false, hwTimer: null };
+const Sent = { poolIds: null, id: null, mode: 'type', text: '', result: null, hint: false, pad: null, rec: null, listening: false, hwTimer: null };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function sentPool() {
+  if (!Sent.poolIds) Sent.poolIds = modeIds('sentence');
+  const p = idsToPool(Sent.poolIds);
+  return p.length ? p : wordPool();
+}
 function sentWord() {
   let w = Sent.id && Store.byId(Sent.id);
   if (!w) {
-    const pool = wordPool();
+    const pool = sentPool();
     if (!pool.length) return null;
     const learning = pool.filter(x => status(x) === 'learning' || isDue(x));
     w = shuffle(learning.length ? learning : pool)[0];
@@ -88,7 +95,7 @@ function renderSentence() {
   const view = $('#view');
   const w = sentWord();
   if (!w) { view.innerHTML = `${backToStudy()}<div class="card empty"><h3>Chưa có từ vựng</h3><p>Hãy thêm vài từ vào sổ trước nhé.</p><button class="btn primary" data-act="add">${icon('plus')}Thêm từ</button></div>`; return; }
-  const words = [...wordPool()].sort((a, b) => a.word.localeCompare(b.word));
+  const words = [...new Set([...sentPool(), w])].sort((a, b) => a.word.localeCompare(b.word));
   const tab = (k, ic, label) => `<button type="button" role="tab" aria-selected="${Sent.mode === k}" class="${Sent.mode === k ? 'on' : ''}" data-l="s-mode" data-m="${k}">${icon(ic, 'sm')}${label}</button>`;
   view.innerHTML = `<div class="learn-wrap">
     ${backToStudy()}
@@ -379,17 +386,11 @@ function sentSave() {
 /* =========================================================
    2. ỨNG DỤNG ĐỌC HIỂU
    ========================================================= */
-const Read = { tab: 'gen', src: 'study', n: 6, passage: null, showVi: false, quiz: null, custom: '', customOut: null, speaking: -1, busy: false };
+const Read = { tab: 'gen', n: 6, passage: null, showVi: false, quiz: null, custom: '', customOut: null, speaking: -1, busy: false };
 const CONN = [['Also,', 'Ngoài ra,'], ['Besides,', 'Bên cạnh đó,'], ['In addition,', 'Thêm vào đó,'], ['Moreover,', 'Hơn nữa,'], ['At the same time,', 'Đồng thời,'], ['Meanwhile,', 'Trong khi đó,']];
 const LOWER_OK = /^(The|A|An|We|She|He|They|It|This|That|These|Those|My|Our|Your|His|Her|Their|There|Many|Most|Some|People|Children|Everyone|Everybody|Nobody|All|Every|Each|Students|Teachers|Its|Such|Most|Few|Several|Both|No)\b/;
-function readingPool(src) {
-  const all = wordPool();
-  if (src === 'study') { const p = all.filter(w => status(w) !== 'mastered'); return p.length >= 2 ? p : all; }
-  if (src === 'recent') return [...all].sort((a, b) => b.createdAt - a.createdAt).slice(0, 20);
-  if (src === 'starred') return all.filter(w => w.starred);
-  if (src.startsWith('tag:')) return all.filter(w => splitList(w.tags).includes(src.slice(4)));
-  return all;
-}
+const readSrc = () => modeOpts('reading').source;
+function readingPool(src) { return idsToPool(buildQueue(src, 0)); }
 async function vdictExample(word) {
   try {
     const v = await Promise.race([vdictLookup(word), sleep(7000).then(() => ({}))]);
@@ -399,8 +400,8 @@ async function vdictExample(word) {
   return null;
 }
 async function genPassage() {
-  const pool = readingPool(Read.src);
-  if (pool.length < 2) { toast('Cần ít nhất 2 từ trong nhóm đã chọn'); return; }
+  const pool = readingPool(readSrc());
+  if (pool.length < 2) { toast('Nhóm “Học từ nào?” đang chọn có ít hơn 2 từ. Hãy chọn nhóm khác.'); return; }
   Read.busy = true; Reader.stop(); Read.speaking = -1; Read.quiz = null; renderReading();
   const withEx = shuffle(pool.filter(w => w.examples.some(e => wordRegex(w.word).test(e.en))));
   const noEx = shuffle(pool.filter(w => !withEx.includes(w)));
@@ -428,7 +429,7 @@ async function genPassage() {
     }
     return { en, vi, id: it.w.id };
   });
-  const tag = Read.src.startsWith('tag:') ? Read.src.slice(4) : '';
+  const tag = readSrc().startsWith('tag:') ? readSrc().slice(4) : '';
   Read.passage = { title: tag ? `Chủ đề: ${tag}` : 'Đoạn văn luyện đọc', sentences, ids: order.map(it => it.w.id), skipped, fromVdict };
   renderReading();
   logPractice('reading');
@@ -437,15 +438,14 @@ function renderReading() {
   Reader.stop(); Read.speaking = -1;
   const view = $('#view');
   if (wordPool().length < 2) { view.innerHTML = `${backToStudy()}<div class="card empty"><h3>Cần ít nhất 2 từ vựng</h3><p>Hãy thêm từ và câu ví dụ vào sổ trước nhé.</p><button class="btn primary" data-act="add">${icon('plus')}Thêm từ</button></div>`; return; }
-  const tags = allTags();
-  const srcOpts = [['study', 'Từ đang học / cần ôn'], ['recent', 'Từ mới thêm gần đây'], ['all', 'Tất cả các từ'], ['starred', '★ Từ đã đánh dấu'], ...tags.map(t => ['tag:' + t, 'Chủ đề: ' + t])];
+  const src = readSrc();
   const tab = (k, label) => `<button type="button" role="tab" aria-selected="${Read.tab === k}" class="${Read.tab === k ? 'on' : ''}" data-l="r-tab" data-t="${k}">${label}</button>`;
   view.innerHTML = `<div class="learn-wrap">
     ${backToStudy()}
     <div class="seg wide" role="tablist">${tab('gen', 'Đoạn văn từ sổ từ vựng')}${tab('custom', 'Dán văn bản của bạn')}</div>
     ${Read.tab === 'gen' ? `
     <section class="card read-opts">
-      <div class="field"><label for="rSrc">Lấy từ nào?</label><select id="rSrc">${srcOpts.map(([v, l]) => `<option value="${esc(v)}" ${Read.src === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="field"><label for="rSrc">Học từ nào?</label><select id="rSrc">${srcOptions().map(([v, l]) => `<option value="${esc(v)}" ${src === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       <div class="field"><label for="rN">Số từ</label><select id="rN">${[4, 6, 8, 10].map(n => `<option ${Read.n === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <button type="button" class="btn primary" data-l="r-gen" ${Read.busy ? 'disabled' : ''}>${icon('sparkle', 'sm')}${Read.busy ? 'Đang tạo…' : Read.passage ? 'Tạo đoạn văn khác' : 'Tạo đoạn văn'}</button>
     </section>
@@ -457,7 +457,13 @@ function renderReading() {
       <div class="sent-actions"><button type="button" class="btn primary" data-l="r-custom">${icon('sparkle', 'sm')}Tìm từ trong sổ &amp; hiển thị</button></div>
     </section>${Read.customOut ? customCardHTML() : ''}`}
   </div>`;
-  $('#rSrc')?.addEventListener('change', e => { Read.src = e.target.value; });
+  $('#rSrc')?.addEventListener('change', e => {
+    // Chọn ở đây = cài đặt riêng của thẻ Đọc hiểu (trùng cài đặt chung thì bỏ cài đặt riêng)
+    const s = Store.settings, g = globalOpts(), v = e.target.value;
+    s.modeOpts = { ...(s.modeOpts || {}) };
+    if (v === g.source) delete s.modeOpts.reading; else s.modeOpts.reading = { source: v, size: g.size, dir: g.dir };
+    Store.saveSettings();
+  });
   $('#rN')?.addEventListener('change', e => { Read.n = +e.target.value; });
   $('#rCustom')?.addEventListener('input', e => { Read.custom = e.target.value; });
 }
@@ -550,7 +556,8 @@ const GAME_DEF = {
   order: { name: 'Xếp câu', style: 'Xây dựng · Ngữ pháp', icon: 'article', c: 'c7', min: 1,
     desc: 'Các chữ trong một câu ví dụ bị xáo trộn. Chạm vào từng mảnh theo đúng thứ tự để ghép lại câu hoàn chỉnh.' }
 };
-const Games = { cur: null, st: null, raf: 0, timer: 0 };
+const Games = { cur: null, st: null, raf: 0, timer: 0, pool: null };
+const gPool = () => Games.pool || wordPool();
 function gameBest(k, v) {
   let b = {}; try { b = JSON.parse(localStorage.getItem('vn.games') || '{}'); } catch { /* ignore */ }
   if (v === undefined) return b[k] || 0;
@@ -559,13 +566,16 @@ function gameBest(k, v) {
 }
 function gameCards() {
   return Object.entries(GAME_DEF).map(([k, g]) => `<div class="mode-wrap"><button class="mode game-card" data-game="${k}"><div class="ic ${g.c}">${icon(g.icon)}</div>
-    <div><b>${g.name}</b><em>${g.style}</em><span>${g.desc}</span>${gameBest(k) ? `<span class="best">🏆 Kỷ lục: ${gameBest(k)} điểm</span>` : ''}</div></button>${pinBtn('g-' + k, g.name)}</div>`).join('');
+    <div><b>${g.name}</b><em>${g.style}</em><span>${g.desc}</span>${gameBest(k) ? `<span class="best">🏆 Kỷ lục: ${gameBest(k)} điểm</span>` : ''}${optLine('g-' + k)}</div></button>${optBtn('g-' + k, g.name)}${pinBtn('g-' + k, g.name)}</div>`).join('');
 }
 function stopGame() { cancelAnimationFrame(Games.raf); clearInterval(Games.timer); Games.raf = 0; Games.timer = 0; }
 function startGame(k) {
   const g = GAME_DEF[k];
   if (wordPool().length < g.min) { toast(`Cần ít nhất ${g.min} từ (có nghĩa) trong sổ để chơi.`); return; }
+  const pool = idsToPool(modeIds('g-' + k)), need = k === 'listen' ? 1 : g.min;
+  if (pool.length < need) { toast(`Nhóm “Học từ nào?” đang chọn chỉ có ${pool.length} từ, trò này cần ít nhất ${need} từ. Hãy đổi nhóm từ (nút ⚙ trên thẻ hoặc cài đặt chung).`); return; }
   stopGame();
+  Games.pool = pool;
   const st = ({ match: matchInit, rain: rainInit, guess: guessInit, listen: listenInit, order: orderInit })[k]();
   if (!st) { toast('Trò Xếp câu cần các từ có câu ví dụ tiếng Anh (4–14 chữ). Hãy thêm câu ví dụ cho vài từ trước nhé.'); return; }
   Games.cur = k;
@@ -576,7 +586,7 @@ function startGame(k) {
 function renderGames() {
   const view = $('#view');
   if (!Games.cur) {
-    view.innerHTML = `<div class="learn-wrap">${backToStudy()}<p class="muted">Chọn một trò chơi. Các từ được lấy ngẫu nhiên từ sổ từ vựng của bạn.</p><div class="mode-grid">${gameCards()}</div></div>`;
+    view.innerHTML = `<div class="learn-wrap">${backToStudy()}<p class="muted">Chọn một trò chơi. Các từ được lấy theo mục <b>Học từ nào?</b> và <b>Số lượng từ muốn học</b> (cài đặt chung ở trang Học, hoặc cài đặt riêng qua nút ⚙ trên từng thẻ).</p><div class="mode-grid">${gameCards()}</div></div>`;
     return;
   }
   const g = GAME_DEF[Games.cur];
@@ -602,7 +612,7 @@ function gameOverHTML(k, score, extra, list) {
 
 /* ----- 3a. Lật thẻ ghép đôi ----- */
 function matchInit() {
-  const ws = shuffle(wordPool()).slice(0, 6);
+  const ws = shuffle(gPool()).slice(0, 6);
   const cards = shuffle(ws.flatMap(w => [{ id: w.id, k: 'w', t: w.word }, { id: w.id, k: 'm', t: shortMeaning(w, 40) }]));
   return { ws, cards, open: [], done: new Set(), moves: 0, t0: 0, time: 0, lock: false, over: false };
 }
@@ -639,7 +649,7 @@ function matchFlip(i) {
 }
 
 /* ----- 3b. Mưa từ vựng ----- */
-function rainInit() { return { drops: [], score: 0, combo: 0, lives: 3, level: 1, popped: 0, missed: [], caught: [], spawnIn: 0, last: 0, started: false, over: false, paused: false, pool: shuffle(wordPool()), pi: 0, nid: 1 }; }
+function rainInit() { return { drops: [], score: 0, combo: 0, lives: 3, level: 1, popped: 0, missed: [], caught: [], spawnIn: 0, last: 0, started: false, over: false, paused: false, pool: shuffle(gPool()), pi: 0, nid: 1 }; }
 function rainRender() {
   const S = Games.st, box = $('#gameBox');
   if (S.over) {
@@ -719,7 +729,7 @@ function rainMiss(d) {
 /* ----- 3c. Bông hoa từ vựng (đoán chữ) ----- */
 const PETALS = 6;
 function guessInit() {
-  let ws = shuffle(wordPool().filter(w => /[a-z]/i.test(w.word) && w.word.length <= 22));
+  let ws = shuffle(gPool().filter(w => /[a-z]/i.test(w.word) && w.word.length <= 22));
   ws = [...ws.filter(w => !/\s/.test(w.word)), ...ws.filter(w => /\s/.test(w.word))].slice(0, 5);
   return { ws: shuffle(ws), i: 0, guessed: new Set(), wrong: 0, hint: false, state: 'play', score: 0, results: [], over: false };
 }
@@ -777,8 +787,8 @@ function guessNext() {
 /* ----- 3d. Nghe & chọn nghĩa (luyện nghe) ----- */
 const HAS_TTS = 'speechSynthesis' in window;
 function listenInit() {
-  const pool = wordPool();
-  const ws = shuffle(pool).slice(0, 8);
+  const pool = wordPool();   // đáp án nhiễu lấy từ cả sổ
+  const ws = shuffle(gPool()).slice(0, 8);
   const rounds = ws.map(w => {
     const mean = shortMeaning(w, 60), seen = new Set([mean.toLowerCase()]);
     const others = shuffle(pool.filter(x => x.id !== w.id)).filter(x => { const k = shortMeaning(x, 60).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3);
@@ -831,7 +841,7 @@ function listenNext() {
 
 /* ----- 3e. Xếp câu (ghép lại câu ví dụ) ----- */
 function orderInit() {
-  const cands = shuffle(wordPool()).map(w => {
+  const cands = shuffle(gPool()).map(w => {
     const exs = shuffle(w.examples.filter(e => e.en && wordRegex(w.word).test(e.en)).filter(e => { const n = e.en.trim().split(/\s+/).length; return n >= 4 && n <= 14; }));
     return exs.length ? { w, ex: exs[0] } : null;
   }).filter(Boolean).slice(0, 5);
@@ -912,23 +922,28 @@ function helpHTML() {
 
   <section class="card"><h3>📚 Các tính năng</h3>
     <details open><summary>Sổ từ vựng</summary>
-      <p>Danh sách mọi từ đã lưu: tìm kiếm, lọc theo trạng thái (<b>Mới</b>, <b>Đang học</b>, <b>Đã thuộc</b>), chủ đề hoặc dấu sao; xem số lần học và tỉ lệ đúng.
+      <p>Danh sách mọi từ đã lưu: tìm kiếm, lọc theo nhóm (<b>Đến hạn ôn</b>, <b>Mới</b>, <b>Đang học</b>, <b>Đã thuộc</b>, <b>★ Đánh dấu</b>), chủ đề; xem số lần học và tỉ lệ đúng.
+      Bấm <b>Các nhóm từ này là gì?</b> ngay dưới hàng nhóm để xem mỗi nhóm hình thành thế nào và giúp gì cho việc học.
       Chạm vào một từ để xem chi tiết, nghe phát âm (bình thường và chậm), <b>thu âm giọng của bạn</b> để so sánh với giọng chuẩn.</p></details>
     <details><summary>Thêm / sửa từ</summary>
       <p>Gõ từ rồi bấm <b>Tra từ điển</b> để xem nội dung từ vdict.com (nghĩa, phiên âm, ví dụ, cụm từ). Bấm <b>+ Nghĩa</b>, <b>+ Ví dụ</b> để chèn từng phần, hoặc <b>Điền tự động</b>.
       Mỗi câu ví dụ có 3 phần: câu tiếng Anh, dịch nghĩa và <b>phân tích ngữ pháp</b>. Nút <b>✨ Gợi ý</b> tạo bản nháp phân tích cho bạn chỉnh sửa.</p></details>
-    <details><summary>Học &amp; ôn tập (thẻ ghi nhớ, trắc nghiệm, gõ từ, nghe &amp; chép)</summary>
-      <p>Chọn nhóm từ, số lượng, chiều hỏi (Anh → Việt hoặc Việt → Anh) rồi chọn kiểu học. Với <b>Thẻ ghi nhớ</b>, sau khi xem đáp án bạn tự chấm mức nhớ:</p>
+    <details><summary>Cài đặt chung &amp; cài đặt riêng cho từng thẻ</summary>
+      <p>Khung màu tím ở đầu trang <b>Học</b> là <b>cài đặt chung</b>: <i>Học từ nào?</i>, <i>Số lượng từ muốn học</i> và <i>Chiều hỏi</i> (Anh → Việt, Việt → Anh, trộn lẫn). Thay đổi ở đây áp dụng cho <b>mọi thẻ</b>: các kiểu ghi nhớ, đặt câu, đọc hiểu, học qua hình ảnh và trò chơi.</p>
+      <p>Muốn một thẻ học khác đi, bấm nút <b>⚙</b> ở góc thẻ đó, chọn <b>Dùng cài đặt riêng cho thẻ này</b> rồi bấm <b>Lưu</b> (hoặc <b>Lưu &amp; bắt đầu</b>). Thẻ có cài đặt riêng hiện dòng chữ màu cam “Riêng: …”. Chọn lại <b>Dùng cài đặt chung</b> để bỏ.</p>
+      <p class="small muted">Thẻ chỉ hiện những mục nó dùng: Chiều hỏi chỉ có ở Thẻ ghi nhớ, Trắc nghiệm, Gõ từ; Đọc hiểu chỉ có Học từ nào? (số từ của đoạn văn chọn trong trang Đọc hiểu). Cài đặt lưu trên từng thiết bị.</p></details>
+    <details><summary>Ghi nhớ từ vựng (thẻ ghi nhớ, trắc nghiệm, gõ từ, nghe &amp; chép, viết tay)</summary>
+      <p>Chọn kiểu học trong nhóm <b>Ghi nhớ từ vựng</b>. Với <b>Thẻ ghi nhớ</b>, sau khi xem đáp án bạn tự chấm mức nhớ:</p>
       <table class="rate-table"><thead><tr><th>Nút</th><th>Chọn khi</th><th>Điều gì xảy ra</th></tr></thead><tbody>
         <tr><td class="t0">😵 Quên</td><td>Không nhớ ra hoặc nhớ sai</td><td>Từ được hỏi lại ngay trong buổi học này và học lại từ đầu</td></tr>
         <tr><td class="t1">😓 Khó</td><td>Nhớ ra nhưng phải nghĩ rất lâu</td><td>Hẹn ôn lại sớm; khoảng cách tăng chậm</td></tr>
         <tr><td class="t2">🙂 Nhớ</td><td>Nhớ đúng sau một chút suy nghĩ</td><td>Hẹn ôn lại theo nhịp bình thường (lựa chọn phổ biến nhất)</td></tr>
         <tr><td class="t3">🤩 Dễ</td><td>Nhớ ngay, rất chắc chắn</td><td>Khoảng cách tăng nhanh, lâu sau mới hỏi lại</td></tr></tbody></table>
       <p class="small muted">Dòng chữ nhỏ dưới mỗi nút cho biết khi nào từ quay lại. Trên máy tính có thể nhấn phím 1–4. Các kiểu trắc nghiệm, gõ từ, nghe &amp; chép thì ứng dụng tự chấm.</p></details>
-    <details><summary>Học từ vựng qua hình ảnh, video</summary>
-      <p>Vào <b>Học</b>, chọn từ cần học ở mục <i>Học từ nào?</i>, rồi bấm <b>Học từ vựng qua hình ảnh, video</b>. Mỗi từ có:</p>
+    <details><summary>Học qua hình ảnh, video</summary>
+      <p>Vào <b>Học</b>, chọn từ cần học ở mục <i>Học từ nào?</i>, rồi bấm <b>Học qua hình ảnh, video</b> (nhóm <i>Luyện dùng từ trong câu</i>). Mỗi từ có:</p>
       <ul><li><b>Thông tin từ</b>: phiên âm, các nghĩa, đồng nghĩa / trái nghĩa, câu ví dụ; nút đọc, đọc chậm và <b>Thu âm</b> để so sánh với giọng chuẩn.</li>
-        <li><b>Hình ảnh theo từng nghĩa</b> (mỗi dòng nghĩa trong sổ từ là một nghĩa): bấm <b>Tìm hình</b> để chọn ảnh từ kho ảnh miễn phí (Openverse, Wikimedia Commons). Thêm từ tiếng Anh vào ô tìm cho đúng nghĩa, ví dụ “river bank”. Cũng có thể dán link ảnh hoặc tải ảnh từ máy / chụp ảnh. Hình được lưu cùng sổ từ trên Google Drive.</li>
+        <li><b>Hình ảnh theo từng nghĩa</b> (mỗi dòng nghĩa trong sổ từ là một nghĩa): bấm <b>Tìm hình</b> để chọn ảnh từ kho ảnh miễn phí (Openverse, Wikimedia Commons). Thêm từ tiếng Anh vào ô tìm cho đúng nghĩa, ví dụ “river bank”. Cũng có thể dán link ảnh hoặc tải ảnh từ máy / chụp ảnh. Hình được lưu cùng sổ từ trên Google Drive. Bấm nút <b>thùng rác</b> dưới hình để xoá hình đó.</li>
         <li><b>Đặt câu theo hình</b>: chọn một hình, nhìn hình rồi đặt câu bằng <b>Gõ phím</b>, <b>Viết tay</b> hoặc <b>Nói</b>. Bấm <b>Kiểm tra câu</b> để xem lỗi ngữ pháp, chính tả, cách dùng từ trong câu và bản dịch tiếng Việt. Bấm <b>Thu âm</b> rồi <b>So sánh</b> để luyện đọc câu. Câu tốt có thể <b>Lưu làm câu ví dụ</b> (kèm bản dịch).</li>
         <li><b>Video</b>: <b>YouGlish</b> cho nghe từ trong hàng nghìn video thật; các nút <b>YouTube</b> mở video về nghĩa, cách phát âm và câu ví dụ.</li></ul></details>
     <details><summary>Đặt câu với từ vựng</summary>
@@ -938,7 +953,7 @@ function helpHTML() {
         <li><b>Nói</b>: bấm micro và nói, lời nói được chuyển thành chữ.</li></ul>
       <p>Sau đó bấm <b>Đọc to</b> để nghe câu, <b>Kiểm tra ngữ pháp</b> để xem lỗi và gợi ý sửa (chạm vào gợi ý để sửa ngay), hoặc <b>Lưu làm câu ví dụ</b> cho từ đó.</p></details>
     <details><summary>Ứng dụng đọc hiểu</summary>
-      <p>Chọn nhóm từ rồi bấm <b>Tạo đoạn văn</b>. Ứng dụng ghép các câu ví dụ của những từ đó thành đoạn văn, tô màu từ cần học (chạm để xem nghĩa).
+      <p>Chọn nhóm từ (<i>Học từ nào?</i>) rồi bấm <b>Tạo đoạn văn</b>. Ứng dụng ghép các câu ví dụ của những từ đó thành đoạn văn, tô màu từ cần học (chạm để xem nghĩa).
       Bấm <b>Đọc cả đoạn</b> để nghe (câu đang đọc được tô sáng), <b>Hiện dịch nghĩa</b> để xem bản dịch từng câu, và <b>Bài tập điền từ</b> để tự kiểm tra.
       Thẻ <b>Dán văn bản của bạn</b>: dán bài báo/truyện bất kỳ, ứng dụng tô màu các từ có trong sổ và đọc to cho bạn.</p></details>
     <details><summary>Trò chơi từ vựng</summary>
@@ -947,14 +962,20 @@ function helpHTML() {
         <li><b>Bông hoa từ vựng</b> (đoán chữ): đoán từng chữ cái; sai một lần, hoa rụng một cánh.</li>
         <li><b>Nghe &amp; chọn nghĩa</b> (luyện nghe): chỉ nghe máy đọc từ, không nhìn chữ, rồi chọn nghĩa đúng trong 4 đáp án.</li>
         <li><b>Xếp câu</b> (ngữ pháp): ghép các mảnh bị xáo trộn thành câu ví dụ hoàn chỉnh. Cần có câu ví dụ trong sổ.</li></ul>
-      <p class="small muted">Kỷ lục điểm được lưu trên từng thiết bị.</p></details>
+      <p class="small muted">Các từ trong trò chơi lấy theo <i>Học từ nào?</i> và <i>Số lượng từ muốn học</i> (cài đặt chung hoặc nút ⚙ của từng trò). Kỷ lục điểm được lưu trên từng thiết bị.</p></details>
     <details><summary>Luyện viết tay</summary>
       <p>Viết lại từ trên bảng bằng ngón tay hoặc bút. Chọn số dòng để chữ to/nhỏ, bật <b>Toàn màn hình</b> để có bảng viết lớn nhất. Mở từ mục <b>Học</b> → <b>Luyện viết tay</b>.</p></details>
     <details><summary>Ghim tính năng yêu thích vào menu</summary>
       <p>Mỗi thẻ trong <b>Học &amp; ôn tập</b> (các kiểu học, đặt câu, đọc hiểu, trò chơi) có nút <b>ghim</b> ở góc trên bên phải. Bấm ghim để tính năng đó hiện thêm ở menu bên trái (máy tính) hoặc thanh menu phía dưới (điện thoại, vuốt ngang nếu có nhiều mục). Bấm lại ghim, hoặc dấu × cạnh mục trong menu trái, để bỏ ghim. </p>
       <p><b>Máy tính và điện thoại có danh sách ghim riêng</b>: ghim ở màn hình rộng (menu trái) không làm đổi thanh dưới của điện thoại, và ngược lại.
       Danh sách ghim được lưu cùng sổ từ vựng trong <b>Google Drive</b> nên không mất khi thoát ra, xoá dữ liệu trình duyệt hay đổi máy. Chỉ khi bạn bỏ ghim thì mục đó mới mất, trên mọi máy cùng loại.</p></details>
-    <details><summary>Thống kê</summary><p>Số lượt học mỗi ngày, chuỗi ngày học liên tiếp, số từ theo trạng thái, các từ hay sai.</p></details>
+    <details><summary>Thống kê</summary>
+      <ul><li><b>Gợi ý cho bạn hôm nay</b>: việc nên làm tiếp theo (ôn từ đến hạn, ôn từ hay quên, học từ mới, đặt câu cho từ chưa có ví dụ…), mỗi gợi ý có nút để bắt đầu ngay.</li>
+        <li><b>Hôm nay, chuỗi ngày học, tổng số từ, tỉ lệ nhớ đúng</b>, kèm thanh tiến độ.</li>
+        <li><b>Lượt ôn tập 14 ngày qua</b>: cột xanh là nhớ đúng, đỏ là chưa đúng. Rê chuột / chạm vào cột để xem số liệu.</li>
+        <li><b>Mức độ ghi nhớ</b>: số từ Đã thuộc / Đang học / Mới; chạm vào từng dòng để mở danh sách từ đó. Bên dưới là <b>Từ hay quên nhất</b> và nút <b>Ôn lại các từ này</b>.</li>
+        <li><b>Lịch ôn tập 7 ngày tới</b>: mỗi ngày có bao nhiêu từ được hẹn ôn.</li>
+        <li><b>Hoạt động 12 tuần</b>: mỗi ô là một ngày, màu càng đậm là học càng nhiều.</li></ul></details>
   </section>
 
   <section class="card"><h3>☁️ Kết nối Google Drive &amp; dữ liệu</h3>
@@ -1011,7 +1032,7 @@ function learnAction(a, el) {
   switch (a) {
     // Đặt câu
     case 's-mode': if (Sent.listening) Sent.rec?.stop(); Sent.text = $('#sText')?.value ?? Sent.text; Sent.mode = el.dataset.m; renderSentence(); break;
-    case 's-next': { const pool = wordPool().filter(w => w.id !== Sent.id); if (pool.length) { Sent.id = shuffle(pool)[0].id; Sent.text = ''; Sent.result = null; Sent.hint = false; renderSentence(); } break; }
+    case 's-next': { const pool = sentPool().filter(w => w.id !== Sent.id); if (pool.length) { Sent.id = shuffle(pool)[0].id; Sent.text = ''; Sent.result = null; Sent.hint = false; renderSentence(); } break; }
     case 's-hint': Sent.hint = !Sent.hint; Sent.text = $('#sText')?.value ?? Sent.text; renderSentence(); break;
     case 's-speak': { const t = ($('#sText')?.value || '').trim(); if (t) TTS.speak(t); else toast('Chưa có câu để đọc'); break; }
     case 's-check': sentCheck(); break;
