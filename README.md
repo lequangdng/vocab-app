@@ -1,4 +1,4 @@
-# VocabNote – Sổ từ vựng tiếng Anh (v1.11)
+# VocabNote – Sổ từ vựng tiếng Anh (v1.12)
 
 Ứng dụng web học từ vựng (PWA). Chạy trên máy tính và điện thoại, có thể **cài như ứng dụng** từ trình duyệt.
 
@@ -82,6 +82,7 @@ Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau
 ## Trang Học: nhóm thẻ và cài đặt
 - Các thẻ chia 3 nhóm: **Ghi nhớ từ vựng** (Thẻ ghi nhớ, Trắc nghiệm, Gõ từ, Nghe & chép, Luyện viết tay), **Luyện dùng từ trong câu** (Đặt câu với từ vựng, Ứng dụng đọc hiểu, Học qua hình ảnh, video) và **Trò chơi từ vựng**.
 - Khung màu tím ở đầu trang là **cài đặt chung** cho mọi thẻ: *Học từ nào?*, *Số lượng từ muốn học*, *Chiều hỏi*.
+- Dưới ô *Học từ nào?* (số trong ngoặc là số từ của mỗi mục) có nút **Xem danh sách … từ**: xổ ra các từ của mục đang chọn; chạm vào một từ để mở thông tin chi tiết của từ đó (như ở mục Từ vựng).
 - Nút **⚙** trên mỗi thẻ mở **cài đặt riêng** cho thẻ đó (chỉ hiện các mục thẻ đó dùng). Thẻ có cài đặt riêng hiện dòng "Riêng: …". Cài đặt lưu trong `vn.settings` (`modeOpts`) trên từng thiết bị.
 
 ## Sổ từ vựng: các nhóm từ
@@ -143,6 +144,11 @@ Sau đó có thể:
 | 🧩 **Xếp câu** | Xây câu, ngữ pháp | Các chữ của một câu ví dụ bị xáo trộn. Chạm từng mảnh theo đúng thứ tự để ghép lại câu. Sai thì mảnh đúng vị trí hiện màu xanh; được thử 3 lần. Cần có câu ví dụ trong sổ. |
 
 Điểm cao nhất được lưu trên từng thiết bị.
+
+Thêm từ v1.12:
+- **Đúng hay Sai?** (chớp nhoáng · phán đoán): 60 giây, mỗi lượt một từ kèm một nghĩa hoặc một hình; chạm Đúng/Sai (phím ← →). Sai bị trừ 3 giây.
+- **Tìm từ ẩn** (quan sát · tìm kiếm): các từ giấu trong bảng chữ cái (ngang, dọc, chéo); gợi ý là nghĩa hoặc hình của từ. Chạm chữ đầu rồi chữ cuối.
+- **Hình ảnh bí ẩn** (hình ảnh · suy đoán): hình bị che 16 ô, mở dần; chọn từ đúng trong 4 đáp án. Dùng hình bạn đã gắn ở *Học qua hình ảnh, video*; từ chưa có hình thì tự tìm hình trên Openverse (không lưu vào sổ), không có mạng thì dùng nghĩa làm gợi ý.
 
 ## Giới thiệu & hướng dẫn
 Bấm nút **?** ở góc trên, hoặc vào **Hướng dẫn** (menu bên trái), hoặc **Cài đặt → Giới thiệu & hướng dẫn**. Ở đó có giới thiệu, các bước bắt đầu, cách dùng từng tính năng, phím tắt và câu hỏi thường gặp.

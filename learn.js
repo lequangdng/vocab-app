@@ -554,7 +554,13 @@ const GAME_DEF = {
   listen: { name: 'Nghe & chọn nghĩa', style: 'Nghe · Âm thanh', icon: 'headphones', c: 'c6', min: 4,
     desc: 'Không nhìn chữ, chỉ nghe máy đọc một từ tiếng Anh rồi chọn nghĩa đúng trong 4 đáp án. Đúng ngay lần nghe đầu được thưởng thêm điểm.' },
   order: { name: 'Xếp câu', style: 'Xây dựng · Ngữ pháp', icon: 'article', c: 'c7', min: 1,
-    desc: 'Các chữ trong một câu ví dụ bị xáo trộn. Chạm vào từng mảnh theo đúng thứ tự để ghép lại câu hoàn chỉnh.' }
+    desc: 'Các chữ trong một câu ví dụ bị xáo trộn. Chạm vào từng mảnh theo đúng thứ tự để ghép lại câu hoàn chỉnh.' },
+  tf: { name: 'Đúng hay Sai?', style: 'Chớp nhoáng · Phán đoán', icon: 'check', c: 'c2', min: 4,
+    desc: 'Một từ tiếng Anh đi kèm một nghĩa hoặc một hình. Trong 60 giây, chạm thật nhanh: ghép như vậy Đúng hay Sai?' },
+  ws: { name: 'Tìm từ ẩn', style: 'Quan sát · Tìm kiếm', icon: 'search', c: 'c4', min: 3,
+    desc: 'Các từ tiếng Anh nằm ẩn trong bảng chữ cái (ngang, dọc, chéo). Đọc nghĩa hoặc xem hình rồi khoanh đúng từ.' },
+  pic: { name: 'Hình ảnh bí ẩn', style: 'Hình ảnh · Suy đoán', icon: 'image', c: 'c8', min: 4,
+    desc: 'Một bức hình bị che kín, mở dần từng ô. Đoán xem hình nói về từ nào trong 4 đáp án. Đoán càng sớm càng nhiều điểm.' }
 };
 const Games = { cur: null, st: null, raf: 0, timer: 0, pool: null };
 const gPool = () => Games.pool || wordPool();
@@ -576,12 +582,14 @@ function startGame(k) {
   if (pool.length < need) { toast(`Nhóm “Học từ nào?” đang chọn chỉ có ${pool.length} từ, trò này cần ít nhất ${need} từ. Hãy đổi nhóm từ (nút ⚙ trên thẻ hoặc cài đặt chung).`); return; }
   stopGame();
   Games.pool = pool;
-  const st = ({ match: matchInit, rain: rainInit, guess: guessInit, listen: listenInit, order: orderInit })[k]();
+  const st = ({ match: matchInit, rain: rainInit, guess: guessInit, listen: listenInit, order: orderInit, tf: tfInit, ws: wsInit, pic: prInit })[k]();
+  if (!st && k === 'ws') { toast('Trò Tìm từ ẩn cần ít nhất 3 từ dài 3–10 chữ cái trong nhóm từ đã chọn.'); return; }
   if (!st) { toast('Trò Xếp câu cần các từ có câu ví dụ tiếng Anh (4–14 chữ). Hãy thêm câu ví dụ cho vài từ trước nhé.'); return; }
   Games.cur = k;
   Games.st = st;
   if (current !== 'games') go('games'); else renderGames();
   if (k === 'listen') listenRender(true);
+  if (k === 'pic') prRound();
 }
 function renderGames() {
   const view = $('#view');
@@ -594,7 +602,7 @@ function renderGames() {
     <div class="sub-head"><button type="button" class="btn ghost sm" data-l="g-hub">${icon('left', 'sm')}Các trò chơi</button>
       <b class="g-title">${g.name}</b><span class="spacer"></span><span class="small muted">🏆 ${gameBest(Games.cur)}</span></div>
     <div id="gameBox"></div></div>`;
-  ({ match: matchRender, rain: rainRender, guess: guessRender, listen: listenRender, order: orderRender })[Games.cur]();
+  ({ match: matchRender, rain: rainRender, guess: guessRender, listen: listenRender, order: orderRender, tf: tfRender, ws: wsRender, pic: prRender })[Games.cur]();
 }
 function gameOverHTML(k, score, extra, list) {
   const rec = gameBest(k, score);
@@ -897,123 +905,338 @@ function orderNext() {
   orderRender();
 }
 
+
+/* ----- 3f. Đúng hay Sai? (phản xạ 60 giây) ----- */
+const picOf = w => w?.pics?.find(p => p.url) || null;
+const picURL = p => p ? (p.thumb || p.url) : '';
+function tfInit() {
+  return { pool: shuffle(gPool()), pi: 0, q: null, score: 0, streak: 0, best: 0, left: 60, started: false, over: false, results: [], fb: null };
+}
+function tfQuestion(S) {
+  if (S.pi >= S.pool.length) { S.pool = shuffle(S.pool); S.pi = 0; }
+  const w = S.pool[S.pi++];
+  const truth = Math.random() < 0.5;
+  const others = wordPool().filter(x => x.id !== w.id && shortMeaning(x, 60).toLowerCase() !== shortMeaning(w, 60).toLowerCase());
+  const claimW = truth || !others.length ? w : shuffle(others)[0];
+  // Có hình thì đôi khi hỏi bằng hình: “Hình này là ‘word’?”
+  const usePic = !!picOf(claimW) && Math.random() < 0.5;
+  S.q = { w, truth: claimW.id === w.id, claimW, usePic };
+}
+function tfStart() {
+  const S = Games.st; S.started = true; tfQuestion(S); tfRender();
+  clearInterval(Games.timer);
+  Games.timer = setInterval(() => {
+    if (Games.st !== S || current !== 'games') { clearInterval(Games.timer); return; }
+    S.left--; const el = $('#tfLeft'); if (el) el.textContent = S.left;
+    $('#tfBar')?.style.setProperty('width', (100 * S.left / 60) + '%');
+    if (S.left <= 0) { clearInterval(Games.timer); S.over = true; tfRender(); }
+  }, 1000);
+}
+function tfRender() {
+  const S = Games.st, box = $('#gameBox');
+  if (S.over) {
+    const ok = S.results.filter(r => r.ok).length;
+    box.innerHTML = gameOverHTML('tf', S.score, `${ok}/${S.results.length} câu đúng · chuỗi dài nhất ${S.best}`, S.results.slice(-12)); return;
+  }
+  if (!S.started) {
+    box.innerHTML = `<div class="card tf-intro"><div class="tf-big">⚡</div><h3>Đúng hay Sai?</h3>
+      <p>Mỗi lượt hiện <b>một từ tiếng Anh</b> kèm <b>một nghĩa hoặc một hình</b>. Bạn có <b>60 giây</b> để phán đoán nhanh: ghép như vậy là <b>Đúng</b> hay <b>Sai</b>?</p>
+      <p class="small muted">Trả lời đúng liên tiếp được cộng thêm điểm. Trên máy tính: phím ← là Sai, → là Đúng.</p>
+      <button type="button" class="btn primary lg" data-l="tf-start">${icon('play', 'sm')}Bắt đầu</button></div>`;
+    return;
+  }
+  const { w, claimW, usePic } = S.q;
+  box.innerHTML = `<div class="g-stats"><span>⏱ <b id="tfLeft">${S.left}</b> giây</span><span>⭐ <b>${S.score}</b></span>${S.streak > 1 ? `<span class="combo">🔥 ${S.streak} liên tiếp</span>` : ''}</div>
+    <div class="tf-time"><i id="tfBar" style="width:${100 * S.left / 60}%"></i></div>
+    <div class="card tf-card ${S.fb ? 'fb-' + S.fb : ''}">
+      <div class="tf-word">${esc(w.word)}${speakBtn(w.word, 'sm')}</div>
+      <div class="tf-eq">có nghĩa là</div>
+      ${usePic ? `<div class="tf-pic"><img src="${esc(picURL(picOf(claimW)))}" alt="" referrerpolicy="no-referrer"></div>` : `<div class="tf-mean">${esc(shortMeaning(claimW, 80))}</div>`}
+    </div>
+    <div class="tf-btns">
+      <button type="button" class="tf-no" data-l="tf-ans" data-v="0">✘ Sai<small>phím ←</small></button>
+      <button type="button" class="tf-yes" data-l="tf-ans" data-v="1">✔ Đúng<small>phím →</small></button>
+    </div>`;
+}
+function tfAnswer(v) {
+  const S = Games.st; if (!S || S.over || !S.started || !S.q) return;
+  const ok = (v === 1) === S.q.truth;
+  if (ok) { S.streak++; S.best = Math.max(S.best, S.streak); S.score += 10 + Math.min(S.streak - 1, 10) * 2; }
+  else { S.streak = 0; S.left = Math.max(0, S.left - 3); }
+  S.results.push({ w: S.q.w, ok });
+  S.fb = ok ? 'ok' : 'no';
+  tfQuestion(S); tfRender();
+  if (!ok) toast(`Chưa đúng: “${S.results[S.results.length - 1].w.word}” = ${shortMeaning(S.results[S.results.length - 1].w, 50)} (−3 giây)`);
+  setTimeout(() => { if (Games.st === S) { S.fb = null; $('.tf-card')?.classList.remove('fb-ok', 'fb-no'); } }, 250);
+}
+
+/* ----- 3g. Tìm từ ẩn (bảng chữ cái) ----- */
+const wsKey = w => w.word.toUpperCase().replace(/[^A-Z]/g, '');
+function wsInit() {
+  const cand = shuffle(gPool()).filter(w => { const k = wsKey(w); return k.length >= 3 && k.length <= 10; });
+  const seen = new Set(), ws = [];
+  for (const w of cand) { const k = wsKey(w); if (!seen.has(k)) { seen.add(k); ws.push(w); } if (ws.length === 6) break; }
+  if (ws.length < 3) return null;
+  const N = Math.min(11, Math.max(8, ...ws.map(w => wsKey(w).length + 1)));
+  const dirs = [[0, 1], [1, 0], [1, 1], [-1, 1]];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const g = Array.from({ length: N }, () => Array(N).fill(''));
+    const placed = [];
+    let fail = false;
+    for (const w of [...ws].sort((a, b) => wsKey(b).length - wsKey(a).length)) {
+      const k = wsKey(w); let ok = false;
+      for (let t = 0; t < 200 && !ok; t++) {
+        const [dr, dc] = dirs[Math.floor(Math.random() * dirs.length)];
+        const r0 = Math.floor(Math.random() * N), c0 = Math.floor(Math.random() * N);
+        const r1 = r0 + dr * (k.length - 1), c1 = c0 + dc * (k.length - 1);
+        if (r1 < 0 || r1 >= N || c1 < 0 || c1 >= N) continue;
+        if ([...k].every((ch, i) => { const x = g[r0 + dr * i][c0 + dc * i]; return !x || x === ch; })) {
+          [...k].forEach((ch, i) => { g[r0 + dr * i][c0 + dc * i] = ch; });
+          placed.push({ w, k, cells: [...k].map((_, i) => (r0 + dr * i) * N + c0 + dc * i) }); ok = true;
+        }
+      }
+      if (!ok) { fail = true; break; }
+    }
+    if (fail) continue;
+    const AZ = 'ABCDEFGHIJKLMNOPRSTUWY';
+    const grid = g.flat().map(ch => ch || AZ[Math.floor(Math.random() * AZ.length)]);
+    return { N, grid, items: shuffle(placed), found: new Set(), sel: null, flash: null, hints: 0, t0: 0, time: 0, over: false, gaveUp: false };
+  }
+  return null;
+}
+function wsRender() {
+  const S = Games.st, box = $('#gameBox');
+  if (!S.t0) {
+    S.t0 = Date.now(); clearInterval(Games.timer);
+    Games.timer = setInterval(() => { if (Games.st !== S || S.over) { clearInterval(Games.timer); return; } S.time = Math.round((Date.now() - S.t0) / 1000); const el = $('#wsTime'); if (el) el.textContent = S.time; }, 1000);
+  }
+  if (S.over) {
+    const nf = S.found.size, score = Math.max(0, nf * 20 + (S.gaveUp ? 0 : Math.max(0, 120 - S.time)) - S.hints * 10);
+    box.innerHTML = gameOverHTML('ws', score, `${nf}/${S.items.length} từ · ${S.time} giây${S.hints ? ` · ${S.hints} gợi ý` : ''}`, S.items.map((it, i) => ({ w: it.w, ok: S.found.has(i) }))); return;
+  }
+  const foundCells = new Set([...S.found].flatMap(i => S.items[i].cells));
+  box.innerHTML = `<div class="g-stats"><span>⏱ <b id="wsTime">${S.time}</b> giây</span><span>✅ <b>${S.found.size}</b>/${S.items.length} từ</span></div>
+    <div class="ws-wrap">
+      <div class="ws-grid" style="--n:${S.N}">${S.grid.map((ch, i) => `<button type="button" class="ws-c ${foundCells.has(i) ? 'found' : ''} ${S.sel === i ? 'sel' : ''} ${S.flash?.includes(i) ? 'flash' : ''}" data-l="ws-tap" data-i="${i}" aria-label="${ch}">${ch}</button>`).join('')}</div>
+      <div class="ws-clues"><p class="small muted">Tìm các từ tiếng Anh có nghĩa dưới đây. Chạm vào <b>chữ đầu</b> rồi <b>chữ cuối</b> của từ (ngang, dọc hoặc chéo).</p>
+        <ul>${S.items.map((it, i) => { const p = picOf(it.w); return `<li class="${S.found.has(i) ? 'done' : ''}">${p ? `<img src="${esc(picURL(p))}" alt="" referrerpolicy="no-referrer">` : `<span class="ws-n">${it.k.length}</span>`}
+          <span class="ws-m">${S.found.has(i) ? `<b>${esc(it.w.word)}</b> · ` : ''}${esc(shortMeaning(it.w, 50))}${p ? '' : ''}</span><span class="small muted">${it.k.length} chữ</span></li>`; }).join('')}</ul>
+        <div class="row"><button type="button" class="btn sm ghost" data-l="ws-hint">${icon('sparkle', 'sm')}Gợi ý chữ đầu</button><button type="button" class="btn sm ghost" data-l="ws-quit">Xem đáp án</button></div></div>
+    </div>`;
+}
+function wsTap(i) {
+  const S = Games.st; if (!S || S.over) return;
+  if (S.sel === null) { S.sel = i; return wsRender(); }
+  const a = S.sel; S.sel = null;
+  if (a === i) return wsRender();
+  const N = S.N, r0 = Math.floor(a / N), c0 = a % N, r1 = Math.floor(i / N), c1 = i % N;
+  const dr = Math.sign(r1 - r0), dc = Math.sign(c1 - c0), len = Math.max(Math.abs(r1 - r0), Math.abs(c1 - c0)) + 1;
+  if (!(r0 === r1 || c0 === c1 || Math.abs(r1 - r0) === Math.abs(c1 - c0))) { toast('Hãy chọn theo hàng ngang, dọc hoặc chéo'); return wsRender(); }
+  const cells = Array.from({ length: len }, (_, k) => (r0 + dr * k) * N + c0 + dc * k);
+  const key = cells.join(','), rev = [...cells].reverse().join(',');
+  const hit = S.items.findIndex((it, j) => !S.found.has(j) && (it.cells.join(',') === key || it.cells.join(',') === rev));
+  if (hit >= 0) {
+    S.found.add(hit); TTS.speak(S.items[hit].w.word); toast(`Tìm thấy “${S.items[hit].w.word}”!`, 'success');
+    if (S.found.size === S.items.length) { S.over = true; S.time = Math.round((Date.now() - S.t0) / 1000); }
+  } else { S.flash = cells; setTimeout(() => { if (Games.st === S) { S.flash = null; wsRender(); } }, 450); }
+  wsRender();
+}
+function wsHint() {
+  const S = Games.st; const j = S.items.findIndex((_, k) => !S.found.has(k)); if (j < 0) return;
+  S.hints++; S.sel = null; S.flash = [S.items[j].cells[0]]; wsRender();
+  toast(`Từ “${shortMeaning(S.items[j].w, 30)}” bắt đầu ở ô đang nhấp nháy (−10 điểm)`);
+  setTimeout(() => { if (Games.st === S) { S.flash = null; wsRender(); } }, 1600);
+}
+
+/* ----- 3h. Hình ảnh bí ẩn (hình mở dần, đoán từ) ----- */
+const PicCache = new Map();
+async function picFor(w) {
+  const own = picOf(w); if (own) return picURL(own);
+  if (PicCache.has(w.id)) return PicCache.get(w.id);
+  let url = '';
+  try { if (typeof searchOpenverse === 'function') url = (await Promise.race([searchOpenverse(w.word), sleep(6000).then(() => [])]))[0]?.thumb || ''; } catch { /* không có mạng */ }
+  PicCache.set(w.id, url);
+  return url;
+}
+const PR_TILES = 16;
+function prInit() {
+  const all = wordPool();
+  const ws = [...shuffle(gPool().filter(w => picOf(w))), ...shuffle(gPool().filter(w => !picOf(w)))].slice(0, 6);
+  const rounds = ws.map(w => {
+    const others = shuffle(all.filter(x => x.id !== w.id && x.word.toLowerCase() !== w.word.toLowerCase())).slice(0, 3);
+    return { w, opts: shuffle([w, ...others]) };
+  });
+  return { rounds, i: 0, score: 0, open: new Set(), order: [], img: null, loading: true, picked: null, results: [], over: false };
+}
+async function prRound() {
+  const S = Games.st, R = S.rounds[S.i];
+  Object.assign(S, { open: new Set(), order: shuffle([...Array(PR_TILES).keys()]), img: null, loading: true, picked: null });
+  clearInterval(Games.timer);
+  prRender();
+  const url = await picFor(R.w);
+  if (Games.st !== S || S.rounds[S.i] !== R) return;
+  S.img = url; S.loading = false; prRender();
+  Games.timer = setInterval(() => {
+    if (Games.st !== S || current !== 'games' || S.picked !== null) { clearInterval(Games.timer); return; }
+    prOpen(1);
+  }, 1500);
+}
+function prOpen(n) {
+  const S = Games.st; if (S.picked !== null) return;
+  for (let k = 0; k < n && S.order.length; k++) S.open.add(S.order.shift());
+  $$('.pr-tile').forEach(t => t.classList.toggle('off', S.open.has(+t.dataset.t)));
+  const el = $('#prLeft'); if (el) el.textContent = PR_TILES - S.open.size;
+  if (!S.order.length) clearInterval(Games.timer);
+}
+function prRender() {
+  const S = Games.st, box = $('#gameBox');
+  if (S.over) { box.innerHTML = gameOverHTML('pic', S.score, `Đoán đúng ${S.results.filter(r => r.ok).length}/${S.results.length} hình`, S.results); return; }
+  const R = S.rounds[S.i], done = S.picked !== null;
+  const clue = S.img ? `<img src="${esc(S.img)}" alt="" referrerpolicy="no-referrer">` : `<div class="pr-text">${esc(shortMeaning(R.w, 70))}</div>`;
+  box.innerHTML = `<div class="g-stats"><span>Hình <b>${S.i + 1}</b>/${S.rounds.length}</span><span>⭐ <b>${S.score}</b></span><span>🧩 còn <b id="prLeft">${PR_TILES - S.open.size}</b> ô che</span></div>
+    <div class="pr-stage card">
+      ${S.loading ? `<div class="pr-load">${icon('image', 'lg')}<span>Đang tìm hình…</span></div>` : `<div class="pr-pic">${clue}
+        <div class="pr-cover">${[...Array(PR_TILES).keys()].map(t => `<i class="pr-tile ${done || S.open.has(t) ? 'off' : ''}" data-t="${t}"></i>`).join('')}</div></div>`}
+      ${!S.loading && !S.img ? '<p class="small muted center">Từ này chưa có hình nên dùng nghĩa làm gợi ý. Thêm hình ở <b>Học qua hình ảnh, video</b>.</p>' : ''}
+    </div>
+    <div class="li-opts">${R.opts.map((o, j) => {
+      const cls = !done ? '' : o.id === R.w.id ? 'ok' : j === S.picked ? 'no' : 'dim';
+      return `<button type="button" class="li-opt ${cls}" data-l="pr-pick" data-j="${j}" ${done || S.loading ? 'disabled' : ''}><kbd>${j + 1}</kbd><span class="lo-t"><b>${esc(o.word)}</b></span></button>`;
+    }).join('')}</div>
+    ${done ? `<div class="g-reveal ${S.results[S.results.length - 1].ok ? 'won' : 'lost'}"><b>${S.results[S.results.length - 1].ok ? '🎉 Chính xác!' : '😅 Chưa đúng.'}</b> Đây là “${esc(R.w.word)}”: ${esc(shortMeaning(R.w, 60))}
+        <button type="button" class="btn primary" data-l="pr-next">${S.i + 1 < S.rounds.length ? 'Hình tiếp theo' : 'Xem kết quả'} ${icon('right', 'sm')}</button></div>`
+      : `<p class="small muted center">Hình được mở dần từng ô. Đoán càng sớm càng nhiều điểm. <button type="button" class="link-btn" data-l="pr-more">Mở thêm 2 ô</button></p>`}`;
+}
+function prPick(j) {
+  const S = Games.st; if (!S || S.over || S.picked !== null || S.loading) return;
+  const R = S.rounds[S.i]; if (!R.opts[j]) return;
+  const ok = R.opts[j].id === R.w.id;
+  S.picked = j; clearInterval(Games.timer);
+  if (ok) S.score += 5 + (PR_TILES - S.open.size) * 2;
+  S.results.push({ w: R.w, ok });
+  TTS.speak(R.w.word);
+  prRender();
+}
+function prNext() {
+  const S = Games.st;
+  if (S.i + 1 >= S.rounds.length) { S.over = true; return prRender(); }
+  S.i++; prRound();
+}
+
 /* =========================================================
    4. GIỚI THIỆU & HƯỚNG DẪN
    ========================================================= */
+const CONTACT = { email: 'lequang.dng@gmail.com', zalo: '0849 366 669' };
 function helpHTML() {
-  const mail = CFG.contactEmail ? `<a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>` : '';
+  const zaloNum = CONTACT.zalo.replace(/\D/g, '');
+  const benefit = (ic, t, d) => `<div class="hb"><span class="hb-ic">${ic}</span><b>${t}</b><p>${d}</p></div>`;
   return `<div class="help">
   <section class="card help-hero">
     <img src="icons/icon.svg" width="56" height="56" alt="">
-    <div><h2>VocabNote – Sổ từ vựng tiếng Anh</h2>
-      <p>Sổ tay từ vựng cá nhân giúp bạn <b>lưu</b> từ mới cùng nghĩa, phiên âm, câu ví dụ; <b>ôn tập</b> đúng lúc sắp quên; luyện <b>viết</b>, <b>đặt câu</b>, <b>đọc hiểu</b> và <b>chơi trò chơi</b> với chính những từ bạn đang học.
-      Dữ liệu nằm trong Google Drive của bạn, dùng chung trên máy tính và điện thoại.</p></div>
+    <div><h2>VocabNote – Sổ tay từ vựng tiếng Anh của riêng bạn</h2>
+      <p>Gặp từ mới ở đâu, ghi ngay vào sổ. VocabNote lo phần còn lại: tra nghĩa, phát âm, câu ví dụ, rồi <b>nhắc bạn ôn đúng lúc sắp quên</b>
+      và cho bạn luyện từ đó theo nhiều cách: lật thẻ, nghe, viết, nói, đặt câu, đọc, xem hình, xem video và chơi trò chơi.</p></div>
   </section>
 
-  <section class="card"><h3>🚀 Bắt đầu nhanh</h3>
-    <ol class="steps">
-      <li><b>Tạo Google OAuth Client ID</b> (chỉ làm 1 lần), xem mục <i>Kết nối Google Drive</i> bên dưới.</li>
-      <li>Mở ứng dụng. Ở <b>bước ①</b>, bấm <b>Chọn file Client ID…</b> (hoặc <b>Tạo file mới</b> rồi dán mã), sau đó bấm <b>Đưa mã này vào ô kết nối</b>.</li>
-      <li>Ở <b>bước ②</b>, bấm <b>Kết nối &amp; tải dữ liệu</b> rồi đăng nhập Google.</li>
-      <li>Bấm <b>+ Thêm từ</b>, gõ từ, bấm <b>Tra từ điển</b> rồi <b>Điền tự động</b>, sau đó bấm <b>Lưu</b>.</li>
-      <li>Mỗi ngày vào mục <b>Học</b> để ôn các từ đến hạn và học từ mới.</li>
-      <li>Muốn mở nhanh như ứng dụng: <b>Cài đặt → Cài ứng dụng</b> (hoặc menu trình duyệt → <i>Thêm vào màn hình chính</i>).</li>
-    </ol></section>
+  <section class="card"><h3>🌟 Vì sao nên dùng VocabNote?</h3>
+    <div class="help-benefits">
+      ${benefit('🧠', 'Nhớ lâu, ít mất công', 'Ứng dụng dùng phương pháp <b>ôn tập ngắt quãng</b>: từ nào sắp quên mới được hỏi lại. Mỗi ngày chỉ cần 10–15 phút.')}
+      ${benefit('🎯', 'Học đúng từ của bạn', 'Không phải bộ từ có sẵn: bạn học chính những từ gặp trong sách, phim, công việc, kỳ thi.')}
+      ${benefit('🖼️', 'Nhìn, nghe, nói, viết', 'Mỗi nghĩa một hình, video người bản xứ, thu âm so sánh giọng, viết tay, đặt câu có kiểm tra ngữ pháp.')}
+      ${benefit('🎮', 'Vui như chơi', '8 trò chơi nhỏ: lật thẻ, mưa từ, đoán chữ, nghe, xếp câu, đúng hay sai, tìm từ ẩn, hình ảnh bí ẩn.')}
+      ${benefit('📈', 'Thấy rõ tiến bộ', 'Thống kê trực quan và <b>gợi ý việc nên học hôm nay</b>, bấm một nút là bắt đầu.')}
+      ${benefit('☁️', 'Dữ liệu là của bạn', 'Sổ từ nằm trong <b>Google Drive của bạn</b>, dùng chung trên máy tính và điện thoại, không lo mất.')}
+    </div></section>
 
-  <section class="card"><h3>📚 Các tính năng</h3>
-    <details open><summary>Sổ từ vựng</summary>
-      <p>Danh sách mọi từ đã lưu: tìm kiếm, lọc theo nhóm (<b>Đến hạn ôn</b>, <b>Mới</b>, <b>Đang học</b>, <b>Đã thuộc</b>, <b>★ Đánh dấu</b>), chủ đề; xem số lần học và tỉ lệ đúng.
-      Bấm <b>Các nhóm từ này là gì?</b> ngay dưới hàng nhóm để xem mỗi nhóm hình thành thế nào và giúp gì cho việc học.
-      Chạm vào một từ để xem chi tiết, nghe phát âm (bình thường và chậm), <b>thu âm giọng của bạn</b> để so sánh với giọng chuẩn.</p></details>
-    <details><summary>Thêm / sửa từ</summary>
-      <p>Gõ từ rồi bấm <b>Tra từ điển</b> để xem nội dung từ vdict.com (nghĩa, phiên âm, ví dụ, cụm từ). Bấm <b>+ Nghĩa</b>, <b>+ Ví dụ</b> để chèn từng phần, hoặc <b>Điền tự động</b>.
-      Mỗi câu ví dụ có 3 phần: câu tiếng Anh, dịch nghĩa và <b>phân tích ngữ pháp</b>. Nút <b>✨ Gợi ý</b> tạo bản nháp phân tích cho bạn chỉnh sửa.</p></details>
-    <details><summary>Cài đặt chung &amp; cài đặt riêng cho từng thẻ</summary>
-      <p>Khung màu tím ở đầu trang <b>Học</b> là <b>cài đặt chung</b>: <i>Học từ nào?</i>, <i>Số lượng từ muốn học</i> và <i>Chiều hỏi</i> (Anh → Việt, Việt → Anh, trộn lẫn). Thay đổi ở đây áp dụng cho <b>mọi thẻ</b>: các kiểu ghi nhớ, đặt câu, đọc hiểu, học qua hình ảnh và trò chơi.</p>
-      <p>Muốn một thẻ học khác đi, bấm nút <b>⚙</b> ở góc thẻ đó, chọn <b>Dùng cài đặt riêng cho thẻ này</b> rồi bấm <b>Lưu</b> (hoặc <b>Lưu &amp; bắt đầu</b>). Thẻ có cài đặt riêng hiện dòng chữ màu cam “Riêng: …”. Chọn lại <b>Dùng cài đặt chung</b> để bỏ.</p>
-      <p class="small muted">Thẻ chỉ hiện những mục nó dùng: Chiều hỏi chỉ có ở Thẻ ghi nhớ, Trắc nghiệm, Gõ từ; Đọc hiểu chỉ có Học từ nào? (số từ của đoạn văn chọn trong trang Đọc hiểu). Cài đặt lưu trên từng thiết bị.</p></details>
-    <details><summary>Ghi nhớ từ vựng (thẻ ghi nhớ, trắc nghiệm, gõ từ, nghe &amp; chép, viết tay)</summary>
-      <p>Chọn kiểu học trong nhóm <b>Ghi nhớ từ vựng</b>. Với <b>Thẻ ghi nhớ</b>, sau khi xem đáp án bạn tự chấm mức nhớ:</p>
+  <section class="card"><h3>🚀 Bắt đầu trong 3 bước</h3>
+    <ol class="steps big">
+      <li><b>Kết nối.</b> Mở ứng dụng, đăng nhập Google. Ở màn hình kết nối: chọn file <b>mã kết nối</b> (do người quản lý ứng dụng gửi), bấm <b>Đưa mã này vào ô kết nối</b>, rồi <b>Kết nối &amp; tải dữ liệu</b>. Trong cửa sổ Google nhớ <b>tích ô Google Drive</b>.</li>
+      <li><b>Thêm từ.</b> Bấm <b>+ Thêm từ</b>, gõ từ, bấm <b>Tra từ điển</b> rồi <b>Điền tự động</b>: nghĩa, phiên âm, ví dụ được điền sẵn. Sửa lại theo ý bạn rồi bấm <b>Lưu</b>.</li>
+      <li><b>Học mỗi ngày.</b> Vào <b>Học</b>, để <i>Học từ nào?</i> là <b>Đến hạn ôn + từ mới</b> rồi chọn <b>Thẻ ghi nhớ</b>. Ứng dụng tự biết hôm nay bạn cần ôn từ nào.</li>
+    </ol>
+    <p class="small muted">Mẹo: muốn mở nhanh như một ứng dụng trên điện thoại, vào <b>Cài đặt → Cài ứng dụng</b> (hoặc menu trình duyệt → <i>Thêm vào màn hình chính</i>).</p></section>
+
+  <section class="card"><h3>☀️ Gợi ý một buổi học 15 phút</h3>
+    <ul class="routine">
+      <li><span>5′</span><div><b>Ôn bài đến hạn</b> bằng <i>Thẻ ghi nhớ</i>. Thành thật tự chấm Quên / Khó / Nhớ / Dễ.</div></li>
+      <li><span>5′</span><div><b>Dùng từ</b>: chọn một từ ở <i>Học qua hình ảnh, video</i> hoặc <i>Đặt câu với từ vựng</i>, tự đặt một câu và nói to câu đó.</div></li>
+      <li><span>5′</span><div><b>Chơi một trò</b> để thư giãn mà vẫn nhớ từ. Xong thì xem <i>Thống kê</i> để biết mai cần ôn bao nhiêu từ.</div></li>
+    </ul></section>
+
+  <section class="card"><h3>📚 Hướng dẫn từng phần</h3>
+    <details open><summary>Sổ từ vựng: tìm, lọc và các nhóm từ</summary>
+      <p>Mục <b>Từ vựng</b> là nơi chứa mọi từ của bạn. Gõ vào ô tìm kiếm để tìm theo từ, nghĩa, ghi chú hay ví dụ; lọc theo chủ đề hoặc sắp xếp theo ý muốn. Chạm vào một từ để xem đầy đủ: nghĩa, phát âm (thường và chậm), ghi chú cách dùng, đồng nghĩa, câu ví dụ, và nút <b>Thu âm</b> để so giọng của bạn với giọng chuẩn.</p>
+      <p>Các từ được tự xếp vào nhóm <b>Mới</b> → <b>Đang học</b> → <b>Đã thuộc</b>, cùng nhóm <b>Đến hạn ôn</b> (hôm nay cần ôn) và <b>★ Đánh dấu</b> (từ bạn gắn sao). Bấm <b>Các nhóm từ này là gì?</b> ngay dưới hàng nhóm để xem giải thích chi tiết.</p></details>
+    <details><summary>Thêm và sửa từ</summary>
+      <p>Bấm <b>+ Thêm từ</b> (hoặc phím <kbd>N</kbd> trên máy tính). <b>Tra từ điển</b> lấy nội dung từ vdict.com; bấm <b>+ Nghĩa</b>, <b>+ Ví dụ</b> để chèn từng phần hoặc <b>Điền tự động</b> để điền hết. Mỗi câu ví dụ có câu tiếng Anh, dịch nghĩa và phân tích ngữ pháp (nút <b>✨ Gợi ý</b> viết sẵn bản nháp). Thêm <b>chủ đề</b> để sau này học theo chủ đề.</p></details>
+    <details><summary>Trang Học: chọn từ để học</summary>
+      <p>Khung màu tím ở đầu trang là <b>cài đặt chung</b> cho mọi thẻ học và trò chơi:</p>
+      <ul><li><b>Học từ nào?</b>: nhóm từ muốn học (đến hạn ôn, chưa thuộc, hay sai, mới thêm, đã đánh dấu, theo chủ đề…). Số trong ngoặc là số từ của nhóm. Bấm <b>Xem danh sách … từ</b> ngay bên dưới để xem các từ đó; chạm vào một từ để mở thông tin của từ.</li>
+        <li><b>Số lượng từ muốn học</b> mỗi lượt, và <b>Chiều hỏi</b> (Anh → Việt, Việt → Anh hoặc trộn lẫn).</li></ul>
+      <p>Muốn một thẻ học khác đi, bấm nút <b>⚙</b> trên thẻ đó và chọn <b>Dùng cài đặt riêng cho thẻ này</b>. Thẻ có cài đặt riêng hiện dòng chữ cam “Riêng: …”.</p></details>
+    <details><summary>Ghi nhớ từ vựng: thẻ ghi nhớ, trắc nghiệm, gõ từ, nghe &amp; chép, viết tay</summary>
+      <p><b>Thẻ ghi nhớ</b>: cố nhớ nghĩa trước, rồi lật thẻ và tự chấm mức nhớ. Ứng dụng dựa vào đó để hẹn ngày ôn lại:</p>
       <table class="rate-table"><thead><tr><th>Nút</th><th>Chọn khi</th><th>Điều gì xảy ra</th></tr></thead><tbody>
-        <tr><td class="t0">😵 Quên</td><td>Không nhớ ra hoặc nhớ sai</td><td>Từ được hỏi lại ngay trong buổi học này và học lại từ đầu</td></tr>
-        <tr><td class="t1">😓 Khó</td><td>Nhớ ra nhưng phải nghĩ rất lâu</td><td>Hẹn ôn lại sớm; khoảng cách tăng chậm</td></tr>
-        <tr><td class="t2">🙂 Nhớ</td><td>Nhớ đúng sau một chút suy nghĩ</td><td>Hẹn ôn lại theo nhịp bình thường (lựa chọn phổ biến nhất)</td></tr>
-        <tr><td class="t3">🤩 Dễ</td><td>Nhớ ngay, rất chắc chắn</td><td>Khoảng cách tăng nhanh, lâu sau mới hỏi lại</td></tr></tbody></table>
-      <p class="small muted">Dòng chữ nhỏ dưới mỗi nút cho biết khi nào từ quay lại. Trên máy tính có thể nhấn phím 1–4. Các kiểu trắc nghiệm, gõ từ, nghe &amp; chép thì ứng dụng tự chấm.</p></details>
-    <details><summary>Học qua hình ảnh, video</summary>
-      <p>Vào <b>Học</b>, chọn từ cần học ở mục <i>Học từ nào?</i>, rồi bấm <b>Học qua hình ảnh, video</b> (nhóm <i>Luyện dùng từ trong câu</i>). Mỗi từ có:</p>
-      <ul><li><b>Thông tin từ</b>: phiên âm, các nghĩa, đồng nghĩa / trái nghĩa, câu ví dụ; nút đọc, đọc chậm và <b>Thu âm</b> để so sánh với giọng chuẩn.</li>
-        <li><b>Hình ảnh theo từng nghĩa</b> (mỗi dòng nghĩa trong sổ từ là một nghĩa): bấm <b>Tìm hình</b> để chọn ảnh từ kho ảnh miễn phí (Openverse, Wikimedia Commons). Thêm từ tiếng Anh vào ô tìm cho đúng nghĩa, ví dụ “river bank”. Cũng có thể dán link ảnh hoặc tải ảnh từ máy / chụp ảnh. Hình được lưu cùng sổ từ trên Google Drive. Bấm nút <b>thùng rác</b> dưới hình để xoá hình đó.</li>
-        <li><b>Đặt câu theo hình</b>: chọn một hình, nhìn hình rồi đặt câu bằng <b>Gõ phím</b>, <b>Viết tay</b> hoặc <b>Nói</b>. Bấm <b>Kiểm tra câu</b> để xem lỗi ngữ pháp, chính tả, cách dùng từ trong câu và bản dịch tiếng Việt. Bấm <b>Thu âm</b> rồi <b>So sánh</b> để luyện đọc câu. Câu tốt có thể <b>Lưu làm câu ví dụ</b> (kèm bản dịch).</li>
-        <li><b>Video</b>: <b>YouGlish</b> cho nghe từ trong hàng nghìn video thật; các nút <b>YouTube</b> mở video về nghĩa, cách phát âm và câu ví dụ.</li></ul></details>
-    <details><summary>Đặt câu với từ vựng</summary>
-      <p>Trong mục <b>Học</b>, chọn <b>Đặt câu với từ vựng</b>. Ứng dụng đưa ra một từ; bạn đặt câu bằng 1 trong 3 cách:</p>
-      <ul><li><b>Gõ phím</b>: gõ thẳng vào ô <i>Câu của bạn</i>.</li>
-        <li><b>Viết tay</b>: viết lên bảng bằng ngón tay/bút; ứng dụng nhận dạng chữ, chạm vào chữ đúng để nối vào câu.</li>
-        <li><b>Nói</b>: bấm micro và nói, lời nói được chuyển thành chữ.</li></ul>
-      <p>Sau đó bấm <b>Đọc to</b> để nghe câu, <b>Kiểm tra ngữ pháp</b> để xem lỗi và gợi ý sửa (chạm vào gợi ý để sửa ngay), hoặc <b>Lưu làm câu ví dụ</b> cho từ đó.</p></details>
-    <details><summary>Ứng dụng đọc hiểu</summary>
-      <p>Chọn nhóm từ (<i>Học từ nào?</i>) rồi bấm <b>Tạo đoạn văn</b>. Ứng dụng ghép các câu ví dụ của những từ đó thành đoạn văn, tô màu từ cần học (chạm để xem nghĩa).
-      Bấm <b>Đọc cả đoạn</b> để nghe (câu đang đọc được tô sáng), <b>Hiện dịch nghĩa</b> để xem bản dịch từng câu, và <b>Bài tập điền từ</b> để tự kiểm tra.
-      Thẻ <b>Dán văn bản của bạn</b>: dán bài báo/truyện bất kỳ, ứng dụng tô màu các từ có trong sổ và đọc to cho bạn.</p></details>
-    <details><summary>Trò chơi từ vựng</summary>
-      <ul><li><b>Lật thẻ ghép đôi</b> (trí nhớ): ghép thẻ từ tiếng Anh với thẻ nghĩa tiếng Việt.</li>
-        <li><b>Mưa từ vựng</b> (phản xạ): gõ nhanh từ tiếng Anh cho các nghĩa đang rơi xuống.</li>
-        <li><b>Bông hoa từ vựng</b> (đoán chữ): đoán từng chữ cái; sai một lần, hoa rụng một cánh.</li>
-        <li><b>Nghe &amp; chọn nghĩa</b> (luyện nghe): chỉ nghe máy đọc từ, không nhìn chữ, rồi chọn nghĩa đúng trong 4 đáp án.</li>
-        <li><b>Xếp câu</b> (ngữ pháp): ghép các mảnh bị xáo trộn thành câu ví dụ hoàn chỉnh. Cần có câu ví dụ trong sổ.</li></ul>
-      <p class="small muted">Các từ trong trò chơi lấy theo <i>Học từ nào?</i> và <i>Số lượng từ muốn học</i> (cài đặt chung hoặc nút ⚙ của từng trò). Kỷ lục điểm được lưu trên từng thiết bị.</p></details>
-    <details><summary>Luyện viết tay</summary>
-      <p>Viết lại từ trên bảng bằng ngón tay hoặc bút. Chọn số dòng để chữ to/nhỏ, bật <b>Toàn màn hình</b> để có bảng viết lớn nhất. Mở từ mục <b>Học</b> → <b>Luyện viết tay</b>.</p></details>
-    <details><summary>Ghim tính năng yêu thích vào menu</summary>
-      <p>Mỗi thẻ trong <b>Học &amp; ôn tập</b> (các kiểu học, đặt câu, đọc hiểu, trò chơi) có nút <b>ghim</b> ở góc trên bên phải. Bấm ghim để tính năng đó hiện thêm ở menu bên trái (máy tính) hoặc thanh menu phía dưới (điện thoại, vuốt ngang nếu có nhiều mục). Bấm lại ghim, hoặc dấu × cạnh mục trong menu trái, để bỏ ghim. </p>
-      <p><b>Máy tính và điện thoại có danh sách ghim riêng</b>: ghim ở màn hình rộng (menu trái) không làm đổi thanh dưới của điện thoại, và ngược lại.
-      Danh sách ghim được lưu cùng sổ từ vựng trong <b>Google Drive</b> nên không mất khi thoát ra, xoá dữ liệu trình duyệt hay đổi máy. Chỉ khi bạn bỏ ghim thì mục đó mới mất, trên mọi máy cùng loại.</p></details>
-    <details><summary>Thống kê</summary>
-      <ul><li><b>Gợi ý cho bạn hôm nay</b>: việc nên làm tiếp theo (ôn từ đến hạn, ôn từ hay quên, học từ mới, đặt câu cho từ chưa có ví dụ…), mỗi gợi ý có nút để bắt đầu ngay.</li>
-        <li><b>Hôm nay, chuỗi ngày học, tổng số từ, tỉ lệ nhớ đúng</b>, kèm thanh tiến độ.</li>
-        <li><b>Lượt ôn tập 14 ngày qua</b>: cột xanh là nhớ đúng, đỏ là chưa đúng. Rê chuột / chạm vào cột để xem số liệu.</li>
-        <li><b>Mức độ ghi nhớ</b>: số từ Đã thuộc / Đang học / Mới; chạm vào từng dòng để mở danh sách từ đó. Bên dưới là <b>Từ hay quên nhất</b> và nút <b>Ôn lại các từ này</b>.</li>
-        <li><b>Lịch ôn tập 7 ngày tới</b>: mỗi ngày có bao nhiêu từ được hẹn ôn.</li>
-        <li><b>Hoạt động 12 tuần</b>: mỗi ô là một ngày, màu càng đậm là học càng nhiều.</li></ul></details>
+        <tr><td class="t0">😵 Quên</td><td>Không nhớ ra hoặc nhớ sai</td><td>Hỏi lại ngay trong buổi học, học lại từ đầu</td></tr>
+        <tr><td class="t1">😓 Khó</td><td>Nhớ ra nhưng phải nghĩ rất lâu</td><td>Hẹn ôn lại sớm</td></tr>
+        <tr><td class="t2">🙂 Nhớ</td><td>Nhớ đúng sau một chút suy nghĩ</td><td>Ôn lại theo nhịp bình thường</td></tr>
+        <tr><td class="t3">🤩 Dễ</td><td>Nhớ ngay, rất chắc chắn</td><td>Lâu sau mới hỏi lại</td></tr></tbody></table>
+      <p><b>Trắc nghiệm</b> (chọn nghĩa đúng), <b>Gõ từ</b> (nhìn nghĩa, gõ lại từ), <b>Nghe &amp; chép</b> (nghe rồi gõ) thì ứng dụng tự chấm. <b>Luyện viết tay</b>: viết từ bằng ngón tay hoặc bút, có chữ mẫu mờ để tô theo, bật <b>Toàn màn hình</b> để có bảng viết lớn.</p></details>
+    <details><summary>Luyện dùng từ trong câu: đặt câu, đọc hiểu, hình ảnh &amp; video</summary>
+      <ul><li><b>Đặt câu với từ vựng</b>: đặt một câu có từ đang học bằng cách <b>gõ</b>, <b>viết tay</b> hoặc <b>nói</b>. Bấm <b>Kiểm tra ngữ pháp</b> để xem lỗi và gợi ý sửa (chạm vào gợi ý để sửa ngay), <b>Đọc to</b> để nghe lại, <b>Lưu làm câu ví dụ</b> để giữ câu hay.</li>
+        <li><b>Ứng dụng đọc hiểu</b>: ứng dụng ghép câu ví dụ của các từ đang học thành một đoạn văn; từ cần học được tô màu (chạm để xem nghĩa). Nghe đọc cả đoạn, xem dịch, làm bài điền từ. Có thể dán một bài báo bất kỳ để tô màu các từ có trong sổ.</li>
+        <li><b>Học qua hình ảnh, video</b>: mỗi nghĩa của từ gắn một hình (tìm từ kho ảnh miễn phí, dán link, tải ảnh hoặc chụp ảnh; nút thùng rác để xoá hình). Nhìn hình đặt câu, dịch nghĩa, thu âm, kiểm tra ngữ pháp. Nút <b>YouGlish</b> và <b>YouTube</b> mở video người bản xứ dùng từ đó.</li></ul></details>
+    <details><summary>Trò chơi từ vựng (8 trò)</summary>
+      <ul class="game-list">
+        <li><b>Lật thẻ ghép đôi</b> · trí nhớ: lật thẻ ghép từ với nghĩa.</li>
+        <li><b>Mưa từ vựng</b> · phản xạ gõ phím: gõ từ trước khi nghĩa rơi chạm đất.</li>
+        <li><b>Bông hoa từ vựng</b> · đoán chữ: đoán từng chữ cái, sai thì hoa rụng cánh.</li>
+        <li><b>Nghe &amp; chọn nghĩa</b> · luyện nghe: chỉ nghe, không nhìn chữ.</li>
+        <li><b>Xếp câu</b> · ngữ pháp: ghép các mảnh thành câu ví dụ đúng.</li>
+        <li><b>Đúng hay Sai?</b> · chớp nhoáng: 60 giây phán đoán từ và nghĩa/hình có khớp không.</li>
+        <li><b>Tìm từ ẩn</b> · quan sát: tìm các từ giấu trong bảng chữ cái theo nghĩa hoặc hình.</li>
+        <li><b>Hình ảnh bí ẩn</b> · suy đoán: hình mở dần từng ô, đoán sớm được nhiều điểm. Từ đã có hình (ở mục Học qua hình ảnh) sẽ dùng hình của bạn.</li></ul>
+      <p class="small muted">Từ trong trò chơi lấy theo <i>Học từ nào?</i> và <i>Số lượng từ muốn học</i>. Kỷ lục điểm lưu trên từng máy.</p></details>
+    <details><summary>Thống kê và gợi ý học</summary>
+      <p>Mục <b>Thống kê</b> mở đầu bằng <b>Gợi ý cho bạn hôm nay</b> (ôn từ đến hạn, ôn từ hay quên, học từ mới…), mỗi gợi ý có nút để bắt đầu ngay. Bên dưới là kết quả hôm nay, chuỗi ngày học, tỉ lệ nhớ đúng, biểu đồ 14 ngày (xanh: đúng, đỏ: chưa đúng), mức độ ghi nhớ, từ hay quên nhất, lịch ôn 7 ngày tới và lịch hoạt động 12 tuần.</p></details>
+    <details><summary>Ghim tính năng hay dùng vào menu</summary>
+      <p>Bấm biểu tượng <b>ghim</b> trên thẻ bất kỳ ở trang Học để đưa tính năng đó lên menu (máy tính: menu trái; điện thoại: thanh dưới). Máy tính và điện thoại có danh sách ghim riêng, lưu trên Google Drive nên không mất khi đổi máy. Bấm lại ghim để bỏ.</p></details>
+    <details><summary>Cài đặt, sao lưu và nhập Excel</summary>
+      <p><b>Cài đặt</b>: giọng đọc và tốc độ, mục tiêu mỗi ngày, số từ mới mỗi phiên, giao diện sáng/tối. Ở phần <b>Dữ liệu</b>: tải file Excel mẫu rồi <b>Nhập từ Excel</b> để thêm nhiều từ một lúc, <b>Xuất Excel</b> hoặc <b>Tải bản sao lưu</b> để giữ một bản trên máy.</p></details>
   </section>
 
-  <section class="card"><h3>☁️ Kết nối Google Drive &amp; dữ liệu</h3>
-    <details open><summary>Dữ liệu được lưu ở đâu?</summary>
-      <p>Toàn bộ sổ từ vựng nằm trong <b>một file duy nhất</b>: <code>Google Drive › Vocab-app-folder › vocab-data.json</code> của tài khoản bạn đăng nhập. Máy tính và điện thoại dùng chung file này.
-      Ứng dụng tự đồng bộ sau mỗi thay đổi; bạn cũng có thể bấm nút đồng bộ ở góc trên. Khi mất mạng vẫn học được với dữ liệu đã tải; có mạng lại sẽ tự đồng bộ.</p></details>
-    <details><summary>Tạo Google OAuth Client ID &amp; kết nối Google Drive</summary>${cidGuideHTML()}</details>
-    <details><summary>Đăng nhập ứng dụng &amp; tài khoản được cấp quyền</summary>
-      <p>Ứng dụng chỉ dành cho tài khoản Google đã được quản trị viên cấp quyền. Khi mở ứng dụng, bạn đăng nhập Google ở trang <b>Đăng nhập VocabNote</b>. Nếu tài khoản chưa đăng ký, trang sẽ hiện thông tin liên hệ để bạn xin cấp quyền.
-      Sau khi đăng nhập, bạn chỉ kết nối được Google Drive của <b>chính tài khoản đó</b>, bằng file Client ID do quản trị viên gửi. Đăng xuất ở <b>Cài đặt › Tài khoản ứng dụng</b>.</p></details>
-    <details><summary>Đổi tài khoản Google</summary>
-      <p>Muốn dùng tài khoản khác: đăng xuất ứng dụng rồi đăng nhập bằng tài khoản đó. Nếu ứng dụng chạy không có cổng đăng nhập: ở bước ② màn hình kết nối, chọn <b>Dùng tài khoản Google khác</b>. Ứng dụng tìm thư mục <code>Vocab-app-folder</code> và file <code>vocab-data.json</code> trong Drive của tài khoản đó: đã có thì tải lên, chưa có thì tự tạo mới.
-      Mỗi Client ID dùng với mỗi tài khoản Google ứng với đúng 1 thư mục và 1 file. Đổi sang Client ID khác thì ứng dụng không thấy file cũ và sẽ tạo file mới.</p></details>
-    <details><summary>File Client ID</summary>
-      <p>Client ID được lưu trong file <code>vocabnote-client-id.txt</code> trên máy bạn (không lưu trong trình duyệt). Trên Chrome/Edge máy tính, ứng dụng nhớ file và tự đọc lại; trên điện thoại, file nằm trong thư mục <b>Tải về</b> và bạn chọn lại mỗi lần mở.
-      Quản lý file ở <b>Cài đặt → File Google OAuth Client ID</b> (chọn file khác, sửa mã, xoá file). Khi xoá, ứng dụng hỏi lại và cho tải bản sao trước, vì file bị xoá vĩnh viễn.</p></details>
-    <details><summary>Nhập / xuất Excel, sao lưu</summary>
-      <p><b>Cài đặt → Dữ liệu</b>: tải <b>file Excel mẫu</b>, điền từ rồi <b>Nhập từ Excel</b>; <b>Xuất Excel</b> để có toàn bộ sổ từ kèm tiến độ; <b>Tải bản sao lưu (JSON)</b> để lưu trữ đầy đủ.</p></details>
+  <section class="card"><h3>☁️ Dữ liệu &amp; kết nối Google Drive</h3>
+    <details open><summary>Dữ liệu của tôi nằm ở đâu?</summary>
+      <p>Trong <b>một file duy nhất</b> trên Google Drive của bạn: <code>Vocab-app-folder › vocab-data.json</code>. Mọi thay đổi tự đồng bộ; máy tính và điện thoại dùng chung file này. Mất mạng vẫn học được, có mạng lại sẽ tự đồng bộ. Người khác (kể cả người tạo ứng dụng) không xem được dữ liệu của bạn.</p></details>
+    <details><summary>Dùng trên máy mới hoặc điện thoại</summary>
+      <p>Mở ứng dụng trên máy mới, đăng nhập đúng tài khoản Google, chọn file <b>mã kết nối</b> rồi bấm <b>Kết nối &amp; tải dữ liệu</b>. Toàn bộ sổ từ sẽ hiện ra.</p></details>
     <details><summary>Dùng máy tính công cộng</summary>
-      <p>Học xong, vào <b>Cài đặt</b> bấm <b>Đăng xuất &amp; xoá dữ liệu trên máy này</b>. Dữ liệu trên Drive vẫn còn nguyên. Đừng để lại file Client ID trên máy người khác.</p></details>
+      <p>Học xong, vào <b>Cài đặt</b> bấm <b>Đăng xuất &amp; xoá dữ liệu trên máy này</b>. Dữ liệu trên Drive vẫn còn nguyên. Đừng để lại file mã kết nối trên máy người khác.</p></details>
+    <details><summary>Dành cho người quản lý: tạo mã kết nối (Google OAuth Client ID)</summary>${cidGuideHTML()}</details>
   </section>
 
   <section class="card"><h3>⌨️ Phím tắt trên máy tính</h3>
     <ul class="kbd-list"><li><kbd>N</kbd> Thêm từ mới</li><li><kbd>/</kbd> Tìm trong sổ từ vựng</li><li><kbd>Cách</kbd> Lật thẻ / xem đáp án</li>
-      <li><kbd>1</kbd>–<kbd>4</kbd> Chấm Quên · Khó · Nhớ · Dễ (thẻ ghi nhớ) hoặc chọn đáp án (trắc nghiệm)</li><li><kbd>Enter</kbd> Sang câu tiếp theo</li>
-      <li><kbd>A</kbd>–<kbd>Z</kbd> Đoán chữ trong trò chơi Bông hoa từ vựng</li>
-      <li><kbd>1</kbd>–<kbd>4</kbd> chọn đáp án, <kbd>Space</kbd> nghe lại trong trò Nghe &amp; chọn nghĩa</li></ul></section>
+      <li><kbd>1</kbd>–<kbd>4</kbd> Chấm Quên · Khó · Nhớ · Dễ hoặc chọn đáp án</li><li><kbd>Enter</kbd> Sang câu tiếp theo</li>
+      <li><kbd>A</kbd>–<kbd>Z</kbd> Đoán chữ (Bông hoa từ vựng)</li><li><kbd>←</kbd> Sai · <kbd>→</kbd> Đúng (Đúng hay Sai?)</li></ul></section>
 
   <section class="card"><h3>❓ Câu hỏi thường gặp</h3>
-    <details><summary>Người khác có xem được dữ liệu của tôi không?</summary><p>Không. Dữ liệu nằm trong Google Drive của chính bạn. Ứng dụng chỉ có quyền với các file do nó tạo ra (quyền <code>drive.file</code>).</p></details>
-    <details><summary>Vì sao nhận dạng viết tay, giọng nói và kiểm tra ngữ pháp cần mạng?</summary>
-      <p>Các tính năng này dùng dịch vụ trực tuyến: nhận dạng chữ viết tay của Google, nhận dạng giọng nói của trình duyệt (Google/Apple) và LanguageTool để kiểm tra ngữ pháp. Nội dung bạn viết/nói được gửi tới các dịch vụ đó để xử lý.</p></details>
-    <details><summary>Kiểm tra ngữ pháp có chính xác tuyệt đối không?</summary><p>Không. Đây là công cụ tự động nên có thể bỏ sót hoặc báo nhầm. Hãy xem như gợi ý và tự suy nghĩ thêm.</p></details>
-    <details><summary>Đổi sang điện thoại / máy tính mới thì làm sao?</summary><p>Mở ứng dụng trên máy mới, chọn (hoặc tạo) file Client ID, rồi đăng nhập cùng tài khoản Google. Toàn bộ dữ liệu sẽ được tải về.</p></details>
+    <details><summary>Ứng dụng có mất phí không?</summary><p>Không. Các dịch vụ ứng dụng dùng (Google Drive, từ điển, kho ảnh, kiểm tra ngữ pháp) đều miễn phí.</p></details>
+    <details><summary>Vì sao viết tay, giọng nói, kiểm tra ngữ pháp, tìm hình cần mạng?</summary>
+      <p>Các tính năng này dùng dịch vụ trực tuyến (nhận dạng chữ viết tay của Google, nhận dạng giọng nói của trình duyệt, LanguageTool, kho ảnh Openverse/Wikimedia). Nội dung bạn viết/nói được gửi tới dịch vụ đó để xử lý.</p></details>
+    <details><summary>Kiểm tra ngữ pháp có chính xác tuyệt đối không?</summary><p>Không. Đây là công cụ tự động, có thể bỏ sót hoặc báo nhầm. Hãy xem như gợi ý tham khảo.</p></details>
     <details><summary>Không nghe thấy giọng đọc?</summary><p>Kiểm tra âm lượng và chế độ im lặng của máy. Có thể chọn giọng khác trong <b>Cài đặt → Phát âm</b>.</p></details>
+    <details><summary>Màn hình báo “Access blocked” hoặc không kết nối được?</summary><p>Tài khoản Google của bạn có thể chưa được cấp quyền dùng ứng dụng. Hãy liên hệ người tạo ứng dụng ở cuối trang này.</p></details>
   </section>
 
-  <p class="small muted center">VocabNote v${APP_VERSION}${mail ? ` · Góp ý, hỗ trợ: ${mail}` : ''}</p>
+  <section class="card help-contact"><h3>💬 Liên hệ người tạo ứng dụng</h3>
+    <p>Cần hỗ trợ, muốn góp ý hay xin cấp quyền sử dụng? Cứ nhắn cho mình nhé:</p>
+    <div class="contact-btns">
+      <a class="contact" href="mailto:${CONTACT.email}">${icon('mail')}<span><small>Email</small><b>${CONTACT.email}</b></span></a>
+      <a class="contact" href="https://zalo.me/${zaloNum}" target="_blank" rel="noopener">${icon('chat')}<span><small>Zalo</small><b>${CONTACT.zalo}</b></span></a>
+    </div>
+    <p class="small muted center" style="margin-top:14px">VocabNote phiên bản ${APP_VERSION}</p>
+  </section>
   </div>`;
 }
 function renderHelp() { $('#view').innerHTML = helpHTML(); }
@@ -1095,6 +1318,14 @@ function learnAction(a, el) {
     case 'or-skip': { const S = Games.st; S.state = 'lost'; S.results.push({ w: S.items[S.i].w, ok: false }); orderRender(); break; }
     case 'or-check': orderCheck(); break;
     case 'or-next': orderNext(); break;
+    case 'tf-start': tfStart(); break;
+    case 'tf-ans': tfAnswer(+el.dataset.v); break;
+    case 'ws-tap': wsTap(+el.dataset.i); break;
+    case 'ws-hint': wsHint(); break;
+    case 'ws-quit': { const S = Games.st; S.gaveUp = true; S.over = true; wsRender(); break; }
+    case 'pr-pick': prPick(+el.dataset.j); break;
+    case 'pr-next': prNext(); break;
+    case 'pr-more': prOpen(2); break;
   }
 }
 document.addEventListener('click', e => {
@@ -1129,6 +1360,19 @@ document.addEventListener('keydown', e => {
   const S = Games.st; if (!S) return;
   if (/^[a-z]$/i.test(e.key) && S.state === 'play' && !S.over) { e.preventDefault(); guessKey(e.key.toLowerCase()); }
   else if (e.key === 'Enter' && S.state !== 'play' && !S.over) { e.preventDefault(); guessNext(); }
+});
+document.addEventListener('keydown', e => {
+  if (current !== 'games' || !['tf', 'pic'].includes(Games.cur) || document.querySelector('dialog[open]')) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const S = Games.st; if (!S || S.over) return;
+  if (Games.cur === 'tf') {
+    if (!S.started && e.key === 'Enter') { e.preventDefault(); tfStart(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); tfAnswer(0); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); tfAnswer(1); }
+  } else {
+    if (/^[1-4]$/.test(e.key) && S.picked === null) { e.preventDefault(); prPick(+e.key - 1); }
+    else if (e.key === 'Enter' && S.picked !== null) { e.preventDefault(); prNext(); }
+  }
 });
 window.addEventListener('vn:route', e => {
   if (e.detail !== 'games') stopGame();

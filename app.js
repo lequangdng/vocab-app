@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.11.1';
+const APP_VERSION = '1.12.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -99,6 +99,7 @@ const ICONS = {
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   play: '<path d="M7 4v16l13-8z"/>',
+  mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   compare: '<path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
   shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
@@ -1715,11 +1716,56 @@ function optSummary(o, k) {
 }
 function optSelects(o, pre, f = 'snd') {
   return `${f.includes('s') ? `<div class="field"><label for="${pre}Source">Học từ nào?</label>
-      <select id="${pre}Source">${srcOptions().map(([v, l]) => `<option value="${esc(v)}" ${o.source === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` : ''}
+      <select id="${pre}Source">${srcOptions().map(([v, l]) => `<option value="${esc(v)}" ${o.source === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      ${srcListBtn(o.source, pre)}</div>` : ''}
     ${f.includes('n') ? `<div class="field"><label for="${pre}Size">Số lượng từ muốn học</label>
       <select id="${pre}Size">${SIZE_OPTS.map(n => `<option value="${n}" ${+o.size === n ? 'selected' : ''}>${n || 'Tất cả'}</option>`).join('')}</select></div>` : ''}
     ${f.includes('d') ? `<div class="field"><label for="${pre}Dir">Chiều hỏi</label>
       <select id="${pre}Dir">${DIR_OPTS.map(([v, l]) => `<option value="${v}" ${o.dir === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}`;
+}
+/* Danh sách từ của mục đang chọn trong “Học từ nào?” — xổ ra để xem, chạm vào từ để mở thông tin chi tiết */
+let srcListOpen = (() => { try { return localStorage.getItem('vn.srcList') === '1'; } catch { return false; } })();
+function srcWords(src) {
+  const ws = buildQueue(src, 0).map(id => Store.byId(id)).filter(Boolean);
+  const acc = w => w.stats.reviews ? w.stats.correct / w.stats.reviews : 2;
+  const by = src === 'recent' ? (a, b) => b.createdAt - a.createdAt
+    : src === 'hard' ? (a, b) => acc(a) - acc(b)
+    : src === 'due' ? (a, b) => (isDue(b) - isDue(a)) || (a.srs.due - b.srs.due) || (a.createdAt - b.createdAt)
+    : (a, b) => a.word.localeCompare(b.word);
+  return ws.sort(by);
+}
+function srcListBtn(src, pre) {
+  const n = srcWords(src).length;
+  return `<button type="button" class="src-list-btn" data-srclist="${pre}" aria-expanded="${srcListOpen}" aria-controls="${pre}List" ${n ? '' : 'disabled'}>
+    ${icon('book', 'sm')}<span>${n ? `${srcListOpen ? 'Ẩn' : 'Xem'} danh sách ${n} từ` : 'Mục này chưa có từ nào'}</span><i class="chev" aria-hidden="true">▾</i></button>`;
+}
+function srcListHTML(src, pre) {
+  const ws = srcWords(src);
+  const label = (srcOptions().find(x => x[0] === src)?.[1] || '').replace(/\s*\(.*\)$/, '');
+  return `<div class="src-list" id="${pre}List" ${srcListOpen && ws.length ? '' : 'hidden'}>
+    <div class="sl-head"><b>${esc(label)}</b><span class="muted small">${ws.length} từ · chạm vào một từ để xem nghĩa, ví dụ, ghi chú</span></div>
+    <div class="sl-grid">${ws.map(w => `<div class="sl-item" role="button" tabindex="0" data-open="${w.id}">
+      <div class="sl-top"><b>${esc(w.word)}</b>${posTag(w.pos)}<span class="sl-sp"></span>${speakBtn(w.word, 'sm')}</div>
+      ${w.ipa ? `<div class="sl-ipa">${esc(w.ipa)}</div>` : ''}
+      <div class="sl-mean">${esc(w.meaning.split('\n')[0] || '—')}</div>
+      <div class="sl-foot">${isDue(w) ? '<span class="badge st-due">Đến hạn ôn</span>' : `<span class="badge st-${status(w)}">${STATUS_LABEL[status(w)]}</span>`}${w.starred ? '<span class="sl-star" title="Đã đánh dấu">★</span>' : ''}${w.pics?.length ? `<span class="sl-pic" title="Có ${w.pics.length} hình">${icon('image', 'sm')}</span>` : ''}</div></div>`).join('')}</div></div>`;
+}
+function bindSrcList(root, pre, getSrc) {
+  const sel = root.querySelector(`#${pre}Source`); if (!sel) return;
+  const refresh = () => {
+    const src = getSrc();
+    root.querySelector(`[data-srclist="${pre}"]`).outerHTML = srcListBtn(src, pre);
+    root.querySelector(`#${pre}List`).outerHTML = srcListHTML(src, pre);
+  };
+  sel.addEventListener('change', refresh);
+  root.addEventListener('click', e => {
+    if (!e.target.closest(`[data-srclist="${pre}"]`)) return;
+    srcListOpen = !srcListOpen;
+    try { localStorage.setItem('vn.srcList', srcListOpen ? '1' : '0'); } catch { /* ignore */ }
+    refresh();
+    if (srcListOpen) root.querySelector(`#${pre}List`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+  root.addEventListener('keydown', e => { const it = e.target.closest?.('.sl-item'); if (it && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDetail(it.dataset.open); } });
 }
 /* Nút ⚙ trên thẻ + dòng “Cài đặt riêng” khi thẻ đang dùng cài đặt riêng */
 function optBtn(k, label) {
@@ -1745,6 +1791,7 @@ function openModeOpts(k) {
         <label class="${c ? 'on' : ''}"><input type="radio" name="mopt" value="custom" ${c ? 'checked' : ''}><span><b>Dùng cài đặt riêng cho thẻ này</b><small>Không ảnh hưởng tới các thẻ khác</small></span></label>
       </div>
       <div class="mopt-fields ${c ? '' : 'dim'}">${optSelects(o, 'mo', f)}</div>
+      ${f.includes('s') ? srcListHTML(o.source, 'mo') : ''}
       ${k === 'reading' ? '<p class="small muted">Số từ trong mỗi đoạn văn chọn ngay trong trang Đọc hiểu.</p>' : ''}
     </div>
     <div class="dlg-foot"><span class="spacer" style="flex:1"></span><button type="button" class="btn" data-close>Huỷ</button><button type="button" class="btn" data-mopt-save="${k}">Lưu</button><button type="button" class="btn primary" data-mopt-save="${k}" data-start="1">${icon('play', 'sm')}Lưu &amp; bắt đầu</button></div>`;
@@ -1752,6 +1799,7 @@ function openModeOpts(k) {
   d.querySelectorAll('[name=mopt]').forEach(r => r.onchange = sync);
   // đổi một ô ⇒ tự chuyển sang “cài đặt riêng”
   d.querySelectorAll('.mopt-fields select').forEach(sel => sel.onchange = () => { d.querySelector('[value=custom]').checked = true; sync(); });
+  if (!d._sl) { d._sl = 1; bindSrcList(d, 'mo', () => $('#moSource')?.value); }
   d.querySelectorAll('[data-close]').forEach(b => b.onclick = () => d.close());
   d.querySelectorAll('[data-mopt-save]').forEach(b => b.onclick = () => {
     const s = Store.settings;
@@ -1799,6 +1847,7 @@ function renderStudy() {
       <div class="og-head">${icon('settings', 'sm')}<b>Cài đặt chung cho tất cả các thẻ bên dưới</b></div>
       <p class="og-sub">Thay đổi ở đây áp dụng cho mọi thẻ học, ôn tập và trò chơi. Muốn một thẻ học khác đi, bấm nút ${icon('settings', 'sm')} trên thẻ đó.${nCustom ? ` Hiện có <b>${nCustom}</b> thẻ dùng cài đặt riêng.` : ''}</p>
       <div class="opts">${optSelects(globalOpts(), 'st')}</div>
+      ${srcListHTML(globalOpts().source, 'st')}
     </section>
     <h3 class="sec-title">Ghi nhớ từ vựng</h3>
     <div class="mode-grid">
@@ -1817,6 +1866,7 @@ function renderStudy() {
     <h3 class="sec-title">Trò chơi từ vựng</h3>
     <div class="mode-grid">${typeof gameCards === 'function' ? gameCards() : ''}</div>`;
   $('#stSource').onchange = e => { s.studySource = e.target.value; Store.saveSettings(); renderStudy(); };
+  bindSrcList($('.opts-global'), 'st', () => Store.settings.studySource);
   $('#stSize').onchange = e => { s.sessionSize = +e.target.value; Store.saveSettings(); renderStudy(); };
   $('#stDir').onchange = e => { s.direction = e.target.value; Store.saveSettings(); renderStudy(); };
 }
@@ -3240,8 +3290,8 @@ function init() {
   updateBadges();
   if (Sync.connected()) Sync.state = Drive.hasToken() ? 'idle' : 'auth';
   renderSyncUI();
-  $('#appFoot').innerHTML = CFG.contactEmail ? `<span>Email:&nbsp;<a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a></span>` : '';
-  $('#sideContact').innerHTML = $('#appFoot').innerHTML;
+  // Thông tin liên hệ nằm trong trang Giới thiệu & hướng dẫn (không hiện ở chân menu)
+  $('#appFoot').innerHTML = ''; $('#sideContact').innerHTML = '';
   // Client ID của bản 1.2 (lưu trong trình duyệt) → gợi ý chuyển sang file
   if (Store.settings.clientId) CidFile.legacy = String(Store.settings.clientId).trim();
   // Mỗi lần mở: hiện khung đọc file Client ID rồi kết nối file dữ liệu trên Google Drive
