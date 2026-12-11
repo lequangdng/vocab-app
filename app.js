@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.11.1';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -1695,9 +1695,11 @@ const modeFields = k => MODE_FIELDS[k] || (k.startsWith('g-') ? 'sn' : '');
 function srcOptions() {
   const words = Store.words, s = Store.settings;
   const due = words.filter(isDue).length, fresh = words.filter(w => status(w) === 'new').length;
+  // Số từ của mỗi mục (đếm đúng như khi học, chưa giới hạn bởi “Số lượng từ muốn học”)
+  const n = src => buildQueue(src, 0).length;
   return [['due', `Đến hạn ôn + từ mới (${due} + ${Math.min(fresh, s.newPerSession)})`], ['all', `Tất cả các từ (${words.length})`],
-    ['unlearned', 'Chưa thuộc'], ['hard', 'Từ hay sai'], ['recent', 'Từ mới thêm gần đây'], ['starred', '★ Từ đã đánh dấu'],
-    ...allTags().map(t => ['tag:' + t, 'Chủ đề: ' + t])];
+    ['unlearned', `Chưa thuộc (${n('unlearned')})`], ['hard', `Từ hay sai (${n('hard')})`], ['recent', `Từ mới thêm gần đây (${n('recent')})`], ['starred', `★ Từ đã đánh dấu (${n('starred')})`],
+    ...allTags().map(t => ['tag:' + t, `Chủ đề: ${t} (${n('tag:' + t)})`])];
 }
 const globalOpts = () => { const s = Store.settings; return { source: s.studySource, size: +s.sessionSize, dir: s.direction }; };
 const customOpts = k => Store.settings.modeOpts?.[k] || null;
