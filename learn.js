@@ -587,9 +587,8 @@ function startGame(k) {
   if (!st) { toast('Trò Xếp câu cần các từ có câu ví dụ tiếng Anh (4–14 chữ). Hãy thêm câu ví dụ cho vài từ trước nhé.'); return; }
   Games.cur = k;
   Games.st = st;
+  st.pending = k === 'listen' || k === 'pic';   // tự đọc từ đầu tiên / tìm hình đầu tiên khi khung trò chơi đã hiện
   if (current !== 'games') go('games'); else renderGames();
-  if (k === 'listen') listenRender(true);
-  if (k === 'pic') prRound();
 }
 function renderGames() {
   const view = $('#view');
@@ -602,6 +601,12 @@ function renderGames() {
     <div class="sub-head"><button type="button" class="btn ghost sm" data-l="g-hub">${icon('left', 'sm')}Các trò chơi</button>
       <b class="g-title">${g.name}</b><span class="spacer"></span><span class="small muted">🏆 ${gameBest(Games.cur)}</span></div>
     <div id="gameBox"></div></div>`;
+  const st = Games.st;
+  if (st?.pending) {
+    st.pending = false;
+    if (Games.cur === 'pic') return prRound();
+    if (Games.cur === 'listen') return listenRender(true);
+  }
   ({ match: matchRender, rain: rainRender, guess: guessRender, listen: listenRender, order: orderRender, tf: tfRender, ws: wsRender, pic: prRender })[Games.cur]();
 }
 function gameOverHTML(k, score, extra, list) {
@@ -626,6 +631,7 @@ function matchInit() {
 }
 function matchRender() {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (S.over) { box.innerHTML = gameOverHTML('match', S.score, `${S.ws.length} cặp · ${S.moves} lượt lật · ${S.time} giây`, S.ws.map(w => ({ w }))); return; }
   box.innerHTML = `<div class="g-stats"><span>⏱ <b id="mTime">${S.time}</b> giây</span><span>🔁 <b>${S.moves}</b> lượt</span><span>✅ <b>${S.done.size}</b>/${S.ws.length} cặp</span></div>
     <div class="m-grid">${S.cards.map((c, i) => {
@@ -660,6 +666,7 @@ function matchFlip(i) {
 function rainInit() { return { drops: [], score: 0, combo: 0, lives: 3, level: 1, popped: 0, missed: [], caught: [], spawnIn: 0, last: 0, started: false, over: false, paused: false, pool: shuffle(gPool()), pi: 0, nid: 1 }; }
 function rainRender() {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (S.over) {
     box.innerHTML = gameOverHTML('rain', S.score, `Cấp độ ${S.level} · gõ đúng ${S.popped} từ · bỏ lỡ ${S.missed.length} từ`, [...S.missed.map(w => ({ w, ok: false })), ...S.caught.slice(-6).map(w => ({ w }))]);
     return;
@@ -751,6 +758,7 @@ function flowerSVG(left) {
 }
 function guessRender() {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (S.over) { box.innerHTML = gameOverHTML('guess', S.score, `Đoán đúng ${S.results.filter(r => r.ok).length}/${S.results.length} từ`, S.results); return; }
   const w = S.ws[S.i];
   const solved = gLetters(w).every(c => S.guessed.has(c));
@@ -811,6 +819,7 @@ function listenSay(slow) {
 }
 function listenRender(autoplay) {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (S.over) { box.innerHTML = gameOverHTML('listen', S.score, `Nghe đúng ${S.results.filter(r => r.ok).length}/${S.results.length} từ`, S.results); return; }
   const R = S.rounds[S.i], done = S.picked !== null;
   box.innerHTML = `<div class="g-stats"><span>Câu <b>${S.i + 1}</b>/${S.rounds.length}</span><span>⭐ <b>${S.score}</b></span>${S.streak > 1 ? `<span class="combo">🔥 ${S.streak} liên tiếp</span>` : ''}</div>
@@ -868,6 +877,7 @@ function orderInit() {
 }
 function orderRender() {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (S.over) { box.innerHTML = gameOverHTML('order', S.score, `Xếp đúng ${S.results.filter(r => r.ok).length}/${S.results.length} câu`, S.results); return; }
   const it = S.items[S.i], done = S.state !== 'play';
   const ans = S.pick.map((k, p) => `<button type="button" class="tile in ${S.marks ? (S.marks[p] ? 'ok' : 'no') : ''}" data-l="or-un" data-p="${p}" ${done ? 'disabled' : ''}>${esc(it.tiles[k].t)}</button>`).join('');
@@ -934,6 +944,7 @@ function tfStart() {
 }
 function tfRender() {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (S.over) {
     const ok = S.results.filter(r => r.ok).length;
     box.innerHTML = gameOverHTML('tf', S.score, `${ok}/${S.results.length} câu đúng · chuỗi dài nhất ${S.best}`, S.results.slice(-12)); return;
@@ -1006,6 +1017,7 @@ function wsInit() {
 }
 function wsRender() {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (!S.t0) {
     S.t0 = Date.now(); clearInterval(Games.timer);
     Games.timer = setInterval(() => { if (Games.st !== S || S.over) { clearInterval(Games.timer); return; } S.time = Math.round((Date.now() - S.t0) / 1000); const el = $('#wsTime'); if (el) el.textContent = S.time; }, 1000);
@@ -1050,13 +1062,17 @@ function wsHint() {
 
 /* ----- 3h. Hình ảnh bí ẩn (hình mở dần, đoán từ) ----- */
 const PicCache = new Map();
-async function picFor(w) {
-  const own = picOf(w); if (own) return picURL(own);
-  if (PicCache.has(w.id)) return PicCache.get(w.id);
-  let url = '';
-  try { if (typeof searchOpenverse === 'function') url = (await Promise.race([searchOpenverse(w.word), sleep(6000).then(() => [])]))[0]?.thumb || ''; } catch { /* không có mạng */ }
-  PicCache.set(w.id, url);
-  return url;
+// Hình cho một từ: hình bạn đã gắn → Openverse → Wikimedia Commons (mỗi nguồn chờ tối đa 4 giây)
+function picFor(w) {
+  const own = picOf(w); if (own) return Promise.resolve(picURL(own));
+  if (!PicCache.has(w.id)) PicCache.set(w.id, (async () => {
+    for (const find of [typeof searchOpenverse === 'function' && searchOpenverse, typeof searchWikimedia === 'function' && searchWikimedia]) {
+      if (!find) continue;
+      try { const u = (await Promise.race([find(w.word), sleep(4000).then(() => [])]))[0]?.thumb; if (u) return u; } catch { /* nguồn này lỗi / bị giới hạn → thử nguồn khác */ }
+    }
+    return '';
+  })());
+  return PicCache.get(w.id);
 }
 const PR_TILES = 16;
 function prInit() {
@@ -1073,9 +1089,15 @@ async function prRound() {
   Object.assign(S, { open: new Set(), order: shuffle([...Array(PR_TILES).keys()]), img: null, loading: true, picked: null });
   clearInterval(Games.timer);
   prRender();
-  const url = await picFor(R.w);
+  let url = '';
+  try { url = await Promise.race([picFor(R.w), sleep(9000).then(() => '')]); } catch { url = ''; }
   if (Games.st !== S || S.rounds[S.i] !== R) return;
-  S.img = url; S.loading = false; prRender();
+  const nx = S.rounds[S.i + 1]; if (nx) picFor(nx.w).catch(() => {});   // tìm sẵn hình của câu sau
+  if (!S.loading) return;   // người chơi đã bấm “Không chờ”
+  S.img = url; S.loading = false; prRender(); prTick();
+}
+function prTick() {
+  const S = Games.st; clearInterval(Games.timer);
   Games.timer = setInterval(() => {
     if (Games.st !== S || current !== 'games' || S.picked !== null) { clearInterval(Games.timer); return; }
     prOpen(1);
@@ -1090,22 +1112,25 @@ function prOpen(n) {
 }
 function prRender() {
   const S = Games.st, box = $('#gameBox');
+  if (!box || !S) return;
   if (S.over) { box.innerHTML = gameOverHTML('pic', S.score, `Đoán đúng ${S.results.filter(r => r.ok).length}/${S.results.length} hình`, S.results); return; }
   const R = S.rounds[S.i], done = S.picked !== null;
   const clue = S.img ? `<img src="${esc(S.img)}" alt="" referrerpolicy="no-referrer">` : `<div class="pr-text">${esc(shortMeaning(R.w, 70))}</div>`;
   box.innerHTML = `<div class="g-stats"><span>Hình <b>${S.i + 1}</b>/${S.rounds.length}</span><span>⭐ <b>${S.score}</b></span><span>🧩 còn <b id="prLeft">${PR_TILES - S.open.size}</b> ô che</span></div>
     <div class="pr-stage card">
-      ${S.loading ? `<div class="pr-load">${icon('image', 'lg')}<span>Đang tìm hình…</span></div>` : `<div class="pr-pic">${clue}
+      ${S.loading ? `<div class="pr-load">${icon('image', 'lg')}<span>Đang tìm hình…</span><button type="button" class="link-btn" data-l="pr-skip">Không chờ, dùng nghĩa làm gợi ý</button></div>` : `<div class="pr-pic">${clue}
         <div class="pr-cover">${[...Array(PR_TILES).keys()].map(t => `<i class="pr-tile ${done || S.open.has(t) ? 'off' : ''}" data-t="${t}"></i>`).join('')}</div></div>`}
       ${!S.loading && !S.img ? '<p class="small muted center">Từ này chưa có hình nên dùng nghĩa làm gợi ý. Thêm hình ở <b>Học qua hình ảnh, video</b>.</p>' : ''}
     </div>
-    <div class="li-opts">${R.opts.map((o, j) => {
+    <div class="li-opts pr-opts">${R.opts.map((o, j) => {
       const cls = !done ? '' : o.id === R.w.id ? 'ok' : j === S.picked ? 'no' : 'dim';
       return `<button type="button" class="li-opt ${cls}" data-l="pr-pick" data-j="${j}" ${done || S.loading ? 'disabled' : ''}><kbd>${j + 1}</kbd><span class="lo-t"><b>${esc(o.word)}</b></span></button>`;
     }).join('')}</div>
     ${done ? `<div class="g-reveal ${S.results[S.results.length - 1].ok ? 'won' : 'lost'}"><b>${S.results[S.results.length - 1].ok ? '🎉 Chính xác!' : '😅 Chưa đúng.'}</b> Đây là “${esc(R.w.word)}”: ${esc(shortMeaning(R.w, 60))}
         <button type="button" class="btn primary" data-l="pr-next">${S.i + 1 < S.rounds.length ? 'Hình tiếp theo' : 'Xem kết quả'} ${icon('right', 'sm')}</button></div>`
       : `<p class="small muted center">Hình được mở dần từng ô. Đoán càng sớm càng nhiều điểm. <button type="button" class="link-btn" data-l="pr-more">Mở thêm 2 ô</button></p>`}`;
+  // Hình không tải được → dùng nghĩa làm gợi ý (giữ nguyên các ô đã mở)
+  box.querySelector('.pr-pic img')?.addEventListener('error', () => { if (Games.st === S && S.rounds[S.i] === R) { S.img = ''; prRender(); } }, { once: true });
 }
 function prPick(j) {
   const S = Games.st; if (!S || S.over || S.picked !== null || S.loading) return;
@@ -1326,6 +1351,7 @@ function learnAction(a, el) {
     case 'pr-pick': prPick(+el.dataset.j); break;
     case 'pr-next': prNext(); break;
     case 'pr-more': prOpen(2); break;
+    case 'pr-skip': { const S = Games.st; if (S?.loading) { S.loading = false; S.img = ''; prRender(); prTick(); } break; }
   }
 }
 document.addEventListener('click', e => {
