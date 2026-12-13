@@ -161,6 +161,13 @@ a{color:var(--primary)}
 .sync-pill.error .dot{background:var(--danger)}
 .sync-pill.auth{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
 .sync-pill.auth .dot{background:var(--warn)}
+.sync-banner{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:min(calc(100% - 32px),720px);display:flex;align-items:center;gap:10px;padding:10px 12px 10px 14px;border-radius:14px;background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border));box-shadow:var(--shadow-lg);font-size:14px;line-height:1.4;animation:fade .2s}
+.sync-banner.hidden{display:none}
+.sync-banner .sb-ic{color:var(--warn);display:flex;flex:none}
+.sync-banner .sb-t{flex:1;min-width:0}
+.sync-banner .btn{flex:none;white-space:nowrap}
+body.has-sync-banner #view{padding-top:84px}
+@media (max-width:520px){.sync-banner{font-size:13px;gap:8px;padding:8px 8px 8px 12px}.sync-banner .sb-t .muted{display:none}body.has-sync-banner #view{padding-top:72px}}
 @keyframes pulse{50%{opacity:.3}}
 @media (max-width:480px){.sync-pill .txt{display:none}.sync-pill{padding:8px}}
 

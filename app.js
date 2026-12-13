@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.12.3';
+const APP_VERSION = '1.13.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -713,6 +713,13 @@ function localDirty() {
   return Store.words.some(w => (w.updatedAt || 0) > last + 1000) || Object.values(Store.data.deleted || {}).some(t => t > last + 1000)
     || PIN_DEVS.some(d => (Store.data.prefs?.pins?.[d]?.at || 0) > last + 1000);
 }
+/* Số mục có thay đổi trên máy chưa lưu lên Drive (từ sửa/ôn, từ đã xoá, thay đổi ghim) */
+function pendingCount() {
+  const last = Sync.lastSync; if (!last) return Store.words.length;
+  return Store.words.filter(w => (w.updatedAt || 0) > last + 1000).length
+    + Object.values(Store.data.deleted || {}).filter(t => t > last + 1000).length
+    + (PIN_DEVS.some(d => (Store.data.prefs?.pins?.[d]?.at || 0) > last + 1000) ? 1 : 0);
+}
 const Drive = {
   token: null, exp: 0, tokCid: '', created: { folder: false, file: false },
   get email() { return localStorage.getItem('vn.email') || ''; },
@@ -955,7 +962,8 @@ const Sync = {
       if (before !== after) onDataChangedExternally();
       if (after !== mergedSig) this.again = true;
       hideGate();
-      if (interactive) {
+      if (opts.auto) toast('Đã kết nối lại Google Drive và lưu xong mọi thay đổi.', 'success');
+      else if (interactive) {
         const who = Drive.email ? ` của ${Drive.email}` : '';
         toast(Drive.created.file
           ? `Đã tạo mới ${Drive.created.folder ? `thư mục ${FOLDER} và ` : ''}file ${FNAME} trong Google Drive${who}.`
@@ -965,6 +973,7 @@ const Sync = {
       if (e.code === 'auth') this.setState('auth');
       else if (e.code === 'cancel') { this.setState(this.connected() ? 'auth' : 'off', e.message); if (interactive) toast(e.message); }
       else if (e.code === 'scope') { this.setState(this.connected() ? 'auth' : 'off', e.message); if (interactive && $('#gate').classList.contains('hidden')) { toast(e.message, 'error'); showGate(e.message); } }
+      else if (opts.auto && this.connected()) this.setState('auth');   // tự kết nối lại không được (vd: đóng cửa sổ Google) → giữ lời nhắc, không báo lỗi
       else { console.error(e); this.setState('error', e.message); if (interactive) toast(e.message, 'error'); }
     } finally {
       this.busy = false;
@@ -982,7 +991,7 @@ function renderSyncUI() {
     pending: ['Chờ đồng bộ…', 'Có thay đổi chưa đồng bộ'],
     syncing: ['Đang đồng bộ…', 'Đang đồng bộ với Google Drive'],
     ok: ['Đã đồng bộ', 'Đồng bộ lần cuối: ' + fmtAgo(Sync.lastSync)],
-    auth: ['Đăng nhập lại', 'Phiên Google đã hết hạn – bấm để đăng nhập lại và đồng bộ'],
+    auth: [pendingCount() ? `Đăng nhập lại (${pendingCount()})` : 'Đăng nhập lại', 'Phiên Google đã hết hạn – bấm để đăng nhập lại và đồng bộ'],
     error: ['Lỗi đồng bộ', Sync.error || 'Bấm để thử lại']
   };
   const [txt, title] = map[st] || map.idle;
@@ -994,7 +1003,32 @@ function renderSyncUI() {
     ? `<b>${esc(Drive.email || 'Google Drive')}</b>${esc(txt)} · ${esc(fmtAgo(Sync.lastSync))}`
     : `<b>${icon('cloud', 'sm')} Chưa kết nối Drive</b>Kết nối Google Drive trong Cài đặt để học trên mọi máy tính.`;
   if (current === 'settings') { const box = $('#driveStatus'); if (box) box.innerHTML = driveStatusHTML(); }
+  renderSyncBanner(st);
 }
+/* Dải nhắc dưới thanh tiêu đề khi phiên Google Drive hết hạn (chìa khoá Drive chỉ sống ~1 giờ) */
+function renderSyncBanner(st) {
+  const b = $('#syncBanner'); if (!b) return;
+  if (st === 'ok') AutoReauth.tried = false;      // đồng bộ được rồi → lần hết hạn sau lại được tự thử
+  const show = st === 'auth' && $('#gate').classList.contains('hidden');
+  b.classList.toggle('hidden', !show);
+  document.body.classList.toggle('has-sync-banner', show);
+  if (!show) { b.innerHTML = ''; return; }
+  const n = pendingCount();
+  b.innerHTML = `<span class="sb-ic">${icon('cloud', 'sm')}</span>
+    <span class="sb-t">${n ? `<b>${n} thay đổi chưa lưu lên Google Drive.</b> ` : '<b>Phiên Google Drive đã hết hạn.</b> '}<span class="muted">${n ? 'Phiên Google Drive đã hết hạn.' : 'Kết nối lại để nhận dữ liệu mới từ máy khác.'}</span></span>
+    <button class="btn primary sm" type="button" data-sync-now>${n ? 'Lưu ngay' : 'Kết nối lại'}</button>`;
+}
+/* Tự kết nối lại Drive ở lần bấm kế tiếp của người dùng (Google chỉ cho mở cửa sổ đăng nhập ngay sau một cú bấm).
+   Mỗi lần phiên hết hạn chỉ tự thử 1 lần; không được thì dải nhắc vẫn còn để người dùng tự bấm. */
+const AutoReauth = { tried: false };
+document.addEventListener('click', e => {
+  if (e.target.closest?.('[data-sync-now]')) { AutoReauth.tried = true; Sync.run(true, { auto: true }); return; }
+  if (Sync.state !== 'auth') return;
+  if (AutoReauth.tried || Sync.busy || !Sync.connected() || !Sync.clientId() || !$('#gate').classList.contains('hidden')) return;
+  if (e.target.closest?.('#syncPill, input, textarea, select, [contenteditable="true"], #gate')) return;
+  AutoReauth.tried = true;
+  Sync.run(true, { auto: true });
+}, true);
 
 function onDataChangedExternally() {
   buildNav(); updateNavActive(); updateBadges();   // danh sách ghim có thể vừa đổi từ máy khác
@@ -3207,7 +3241,7 @@ async function cidAction(act, el) {
 let gatePushed = '', gateMsg = '', gateAcct = 'same';
 function showGate(msg = '') {
   gatePushed = ''; gateMsg = msg; cidForm = ''; gateAcct = 'same';
-  $('#gate').classList.remove('hidden');
+  $('#gate').classList.remove('hidden'); renderSyncBanner('off');
   document.body.classList.add('gated');
   renderGate();
   // Tự đọc lại file Client ID đã chọn lần trước (nếu trình duyệt đã cho phép sẵn)
@@ -3252,7 +3286,7 @@ function renderGate() {
 document.addEventListener('change', e => {
   if (e.target.name === 'gacct') { gateAcct = e.target.value; $$('.acct-choice label').forEach(l => l.classList.toggle('on', l.contains(e.target))); }
 });
-function hideGate() { $('#gate').classList.add('hidden'); document.body.classList.remove('gated'); }
+function hideGate() { $('#gate').classList.add('hidden'); document.body.classList.remove('gated'); renderSyncBanner(Sync.connected() ? Sync.state : 'off'); }
 function gatePush() {
   if (CidFile.state !== 'loaded' || !CidFile.value || CidFile.ownerOk === false) return;
   gatePushed = CidFile.value; gateMsg = '';
