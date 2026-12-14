@@ -92,6 +92,11 @@ Gợi ý học hôm nay (có nút bắt đầu ngay), các chỉ số kèm thanh
 ## Học qua hình ảnh, video (Học → Luyện dùng từ trong câu → Học qua hình ảnh, video)
 - **Thông tin từ**: phiên âm, các nghĩa, đồng nghĩa / trái nghĩa, câu ví dụ. Có nút đọc, đọc chậm, thu âm và so sánh.
 - **Mỗi nghĩa một hình**: mỗi dòng trong ô *Nghĩa* là một nghĩa. Ảnh có thể lấy từ:
+  - **Google Hình ảnh**, tìm theo **nghĩa tiếng Việt** của nghĩa đó (ô từ khoá điền sẵn ý đầu tiên của nghĩa, sửa được). Bấm **Mở Google Hình ảnh** để mở tab Google; chọn hình rồi:
+    - máy tính: chuột phải vào hình → **Sao chép hình ảnh**, hoặc kéo hình thả vào khung *Dán hình*;
+    - điện thoại: nhấn giữ hình → **Sao chép hình ảnh** hoặc **Sao chép địa chỉ hình ảnh**;
+    - quay lại ứng dụng, bấm **Dán hình vào nghĩa N** (hoặc nhấn `Ctrl+V`). Hình được gắn ngay vào đúng nghĩa đó.
+    Hình đã sao chép được thu nhỏ rồi lưu trong file dữ liệu; link ảnh thì chỉ lưu đường link (link dạng `google.com/imgres?imgurl=…` được tự chuyển về link ảnh thật). Ảnh có ghi nguồn *Google Hình ảnh*.
   - kho ảnh giấy phép mở **Openverse** hoặc **Wikimedia Commons** (miễn phí, không cần khoá API);
   - link ảnh `https://` do bạn dán vào;
   - ảnh tải từ máy hoặc chụp bằng điện thoại. Ảnh này được thu nhỏ còn 480px rồi lưu ngay trong file dữ liệu.

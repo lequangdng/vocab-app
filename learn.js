@@ -1210,7 +1210,7 @@ function helpHTML() {
     <details><summary>Luyện dùng từ trong câu: đặt câu, đọc hiểu, hình ảnh &amp; video</summary>
       <ul><li><b>Đặt câu với từ vựng</b>: đặt một câu có từ đang học bằng cách <b>gõ</b>, <b>viết tay</b> hoặc <b>nói</b>. Bấm <b>Kiểm tra ngữ pháp</b> để xem lỗi và gợi ý sửa (chạm vào gợi ý để sửa ngay), <b>Đọc to</b> để nghe lại, <b>Lưu làm câu ví dụ</b> để giữ câu hay.</li>
         <li><b>Ứng dụng đọc hiểu</b>: ứng dụng ghép câu ví dụ của các từ đang học thành một đoạn văn; từ cần học được tô màu (chạm để xem nghĩa). Nghe đọc cả đoạn, xem dịch, làm bài điền từ. Có thể dán một bài báo bất kỳ để tô màu các từ có trong sổ.</li>
-        <li><b>Học qua hình ảnh, video</b>: mỗi nghĩa của từ gắn một hình (tìm từ kho ảnh miễn phí, dán link, tải ảnh hoặc chụp ảnh; nút thùng rác để xoá hình). Nhìn hình đặt câu, dịch nghĩa, thu âm, kiểm tra ngữ pháp. Nút <b>YouGlish</b> và <b>YouTube</b> mở video người bản xứ dùng từ đó.</li></ul></details>
+        <li><b>Học qua hình ảnh, video</b>: mỗi nghĩa của từ gắn một hình (mở <b>Google Hình ảnh</b> tìm theo nghĩa tiếng Việt rồi bấm <b>Dán hình</b>; hoặc tìm trong kho ảnh miễn phí, dán link, tải ảnh, chụp ảnh; nút thùng rác để xoá hình). Nhìn hình đặt câu, dịch nghĩa, thu âm, kiểm tra ngữ pháp. Nút <b>YouGlish</b> và <b>YouTube</b> mở video người bản xứ dùng từ đó.</li></ul></details>
     <details><summary>Trò chơi từ vựng (8 trò)</summary>
       <ul class="game-list">
         <li><b>Lật thẻ ghép đôi</b> · trí nhớ: lật thẻ ghép từ với nghĩa.</li>

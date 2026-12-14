@@ -98,7 +98,9 @@ async function visSearch() {
 }
 function visOpenPicker(i) {
   const w = visWord(); if (!w) return;
-  Vis.pick = { i, q: w.word.trim(), src: 'ov', items: [], loading: false, err: '' };
+  // Từ khoá Google: nghĩa tiếng Việt của nghĩa đang chọn (ý đầu tiên, bỏ phần trong ngoặc)
+  const vi = (visSenses(w)[i] || '').split(/[;\n]/)[0].replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  Vis.pick = { i, q: w.word.trim(), gq: vi || w.word.trim(), src: 'ov', items: [], loading: false, err: '', wentGoogle: false };
   let dlg = $('#visPickDlg');
   if (!dlg) {
     dlg = document.createElement('dialog'); dlg.id = 'visPickDlg'; dlg.className = 'dlg vis-dlg';
@@ -114,6 +116,21 @@ function visPickRender() {
   const sense = visSenses(w)[P.i], cur = visPic(w, P.i);
   dlg.innerHTML = `<div class="dlg-head"><h2>Chọn hình cho nghĩa ${P.i + 1}</h2><button type="button" class="icon-btn" data-close aria-label="Đóng">${icon('x')}</button></div>
     <div class="dlg-body"><p class="vp-sense"><b>${esc(w.word)}</b>${sense ? ` · ${esc(sense)}` : ''}</p>
+    <section class="vp-google ${P.wentGoogle ? 'back' : ''}">
+      <div class="vg-head">${icon('search', 'sm')}<b>Tìm trên Google Hình ảnh</b><span class="tiny muted">theo nghĩa tiếng Việt</span></div>
+      <div class="vp-row"><input type="search" id="vpGq" value="${esc(P.gq)}" aria-label="Từ khoá tìm trên Google Hình ảnh" enterkeyhint="go">
+        <button type="button" class="btn primary" data-v="pk-google">${icon('ext', 'sm')}Mở Google Hình ảnh</button></div>
+      <ol class="vg-steps tiny">
+        <li>Chọn hình ưng ý trên Google.</li>
+        <li><b>Máy tính:</b> chuột phải vào hình → <b>Sao chép hình ảnh</b> (hoặc kéo hình thả vào khung bên dưới). <b>Điện thoại:</b> nhấn giữ hình → <b>Sao chép hình ảnh</b> / <b>Sao chép địa chỉ hình ảnh</b>.</li>
+        <li>Quay lại đây, bấm <b>Dán hình</b> (hoặc nhấn <kbd>Ctrl</kbd>+<kbd>V</kbd>).</li>
+      </ol>
+      <div class="vp-drop" id="vpDrop">
+        <button type="button" class="btn primary" data-v="pk-paste">${icon('check', 'sm')}Dán hình vào nghĩa ${P.i + 1}</button>
+        <span class="tiny muted">hoặc kéo thả hình / nhấn <kbd>Ctrl</kbd>+<kbd>V</kbd> tại đây</span>
+      </div>
+    </section>
+    <div class="vg-or tiny muted"><span>hoặc chọn ảnh giấy phép mở</span></div>
     <div class="vp-bar">
       <input type="search" id="vpQ" value="${esc(P.q)}" placeholder="Từ khoá tiếng Anh, ví dụ: river bank" aria-label="Từ khoá tìm ảnh" enterkeyhint="search">
       <select id="vpSrc" aria-label="Nguồn ảnh"><option value="ov" ${P.src === 'ov' ? 'selected' : ''}>Openverse</option><option value="wiki" ${P.src === 'wiki' ? 'selected' : ''}>Wikimedia Commons</option></select>
@@ -124,7 +141,7 @@ function visPickRender() {
       : P.err ? `<p class="err">${esc(P.err)}</p>`
       : P.items.map((x, k) => `<button type="button" class="vp-item" data-v="pk-choose" data-k="${k}" title="${esc(x.title)}${x.by ? ' – ' + esc(x.by) : ''}"><img src="${esc(x.thumb)}" alt="${esc(x.title)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>
     <div class="vp-own">
-      <div class="vp-row"><input type="url" id="vpUrl" placeholder="Hoặc dán link ảnh (https://…)" aria-label="Link ảnh"><button type="button" class="btn" data-v="pk-url">${icon('link', 'sm')}Dùng link</button></div>
+      <div class="vp-row"><input type="url" id="vpUrl" placeholder="Hoặc dán link ảnh (https://…)" aria-label="Link ảnh" enterkeyhint="done"><button type="button" class="btn" data-v="pk-url">${icon('link', 'sm')}Dùng link</button></div>
       <div class="vp-row"><label class="btn">${icon('upload', 'sm')}Tải ảnh từ máy / chụp ảnh<input type="file" id="vpFile" accept="image/*" hidden></label>
         ${cur ? `<button type="button" class="btn ghost danger" data-v="pk-remove">${icon('trash', 'sm')}Bỏ hình hiện tại</button>` : ''}</div>
       <p class="tiny muted">Ảnh tải từ máy được thu nhỏ rồi lưu cùng sổ từ vựng trong Google Drive của bạn. Ảnh tìm được thuộc tác giả của ảnh (giấy phép mở), ứng dụng chỉ lưu đường link.</p>
@@ -132,7 +149,63 @@ function visPickRender() {
   $('#vpQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); visSearch(); } });
   $('#vpSrc').onchange = e => { P.src = e.target.value; visSearch(); };
   $('#vpFile').onchange = e => { const f = e.target.files?.[0]; if (f) visUpload(f); };
+  $('#vpUrl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); visUseUrl(); } });
+  $('#vpGq').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); visOpenGoogle(); } });
+  const drop = $('#vpDrop');
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); visFromTransfer(e.dataTransfer); });
 }
+/* ---------- Google Hình ảnh: mở tab tìm theo nghĩa tiếng Việt, rồi dán / kéo thả hình đã chọn ---------- */
+function visOpenGoogle() {
+  const P = Vis.pick; if (!P) return;
+  const q = ($('#vpGq')?.value || '').trim() || P.gq; P.gq = q;
+  window.open('https://www.google.com/search?udm=2&hl=vi&q=' + encodeURIComponent(q), '_blank', 'noopener');
+  P.wentGoogle = true; visPickRender();
+}
+// Link Google hay gặp: …/imgres?imgurl=<link thật>… → lấy link thật
+function visCleanUrl(t) {
+  t = String(t || '').trim().split(/\s+/)[0];
+  try { const u = new URL(t); const real = u.searchParams.get('imgurl') || u.searchParams.get('mediaurl'); if (real) return real; } catch { /* không phải URL */ }
+  return t;
+}
+async function visFromText(t) {
+  const url = visCleanUrl(t);
+  if (/^data:image\//i.test(url)) { const b = await (await fetch(url)).blob(); return visUpload(new File([b], 'google', { type: b.type })); }
+  if (/^https?:\/\//i.test(url)) { $('#vpUrl').value = url; return visUseUrl(); }
+  toast('Trong bộ nhớ tạm chưa có hình hay link ảnh. Trên Google, chuột phải (hoặc nhấn giữ) vào hình → Sao chép hình ảnh, rồi bấm lại.');
+}
+async function visFromTransfer(dt) {
+  if (!dt) return;
+  const f = [...(dt.files || [])].find(x => /^image\//.test(x.type));
+  if (f) return visUpload(f);
+  const html = dt.getData('text/html'), m = /<img[^>]+src=["']([^"']+)/i.exec(html || '');
+  const t = dt.getData('text/uri-list') || (m && m[1].replace(/&amp;/g, '&')) || dt.getData('text/plain');
+  if (t) return visFromText(t);
+  toast('Chưa nhận được hình. Hãy kéo chính tấm hình (không phải chữ) vào khung.');
+}
+async function visPaste() {
+  // 1) hình đã sao chép (Sao chép hình ảnh)  2) link ảnh đã sao chép
+  try {
+    if (navigator.clipboard?.read) {
+      for (const it of await navigator.clipboard.read()) {
+        const type = it.types.find(t => t.startsWith('image/'));
+        if (type) { const b = await it.getType(type); return visUpload(new File([b], 'google', { type })); }
+        if (it.types.includes('text/plain')) return visFromText(await (await it.getType('text/plain')).text());
+      }
+    } else if (navigator.clipboard?.readText) return visFromText(await navigator.clipboard.readText());
+  } catch { /* trình duyệt không cho đọc bộ nhớ tạm */ }
+  toast('Trình duyệt chưa cho đọc bộ nhớ tạm. Hãy nhấn Ctrl+V (điện thoại: nhấn giữ ô link → Dán).');
+  $('#vpUrl')?.focus();
+}
+document.addEventListener('paste', e => {
+  if (!Vis.pick || !$('#visPickDlg')?.open) return;
+  if (e.target.id === 'vpQ' || e.target.id === 'vpGq') return;   // dán chữ vào ô tìm kiếm như bình thường
+  const dt = e.clipboardData;
+  const hasImg = [...(dt?.files || [])].some(x => /^image\//.test(x.type));
+  const txt = dt?.getData('text/plain') || '';
+  if (hasImg || /^(https?:|data:image)/i.test(visCleanUrl(txt))) { e.preventDefault(); visFromTransfer(dt); }
+});
 function loadImg(src) {
   return new Promise((res, rej) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => res(im); im.onerror = () => rej(new Error('img')); im.src = src; });
 }
@@ -140,6 +213,7 @@ async function visUpload(file) {
   const P = Vis.pick, w = visWord(); if (!P || !w) return;
   if (!/^image\//.test(file.type)) { toast('File này không phải là ảnh', 'error'); return; }
   const src = URL.createObjectURL(file);
+  const fromGoogle = file.name === 'google';
   try {
     const im = await loadImg(src);
     const k = Math.min(1, 480 / Math.max(im.naturalWidth, im.naturalHeight));
@@ -148,17 +222,17 @@ async function visUpload(file) {
     const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(im, 0, 0, c.width, c.height);
     let url = c.toDataURL('image/jpeg', 0.72);
     if (url.length > 160000) url = c.toDataURL('image/jpeg', 0.5);
-    visSetPic(w, P.i, { url, title: file.name.replace(/\.\w+$/, ''), src: 'Ảnh của bạn' });
+    visSetPic(w, P.i, fromGoogle ? { url, title: P.gq, src: 'Google Hình ảnh' } : { url, title: file.name.replace(/\.\w+$/, ''), src: 'Ảnh của bạn' });
     $('#visPickDlg')?.close(); toast('Đã lưu hình cho nghĩa ' + (P.i + 1), 'success'); renderVisual();
   } catch { toast('Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG khác.', 'error'); }
   finally { URL.revokeObjectURL(src); }
 }
 async function visUseUrl() {
   const P = Vis.pick, w = visWord(); if (!P || !w) return;
-  const url = ($('#vpUrl')?.value || '').trim();
+  const url = visCleanUrl($('#vpUrl')?.value || '');
   if (!/^https:\/\/\S+$/i.test(url)) { toast('Hãy dán link ảnh bắt đầu bằng https://'); return; }
-  try { await loadImg(url); } catch { toast('Không mở được ảnh từ link này. Hãy dùng link trực tiếp tới file ảnh (.jpg, .png…).', 'error'); return; }
-  visSetPic(w, P.i, { url, src: 'Link của bạn', link: url });
+  try { await loadImg(url); } catch { toast('Không mở được ảnh từ link này (trang gốc có thể chặn). Hãy dùng “Sao chép hình ảnh” rồi bấm Dán hình, hoặc chọn hình khác.', 'error'); return; }
+  visSetPic(w, P.i, { url, src: P.wentGoogle ? 'Google Hình ảnh' : 'Link của bạn', link: url });
   $('#visPickDlg')?.close(); toast('Đã lưu hình cho nghĩa ' + (P.i + 1), 'success'); renderVisual();
 }
 
@@ -455,6 +529,8 @@ function visAction(a, el) {
       visSetPic(w, P.i, x); $('#visPickDlg')?.close(); toast('Đã lưu hình cho nghĩa ' + (P.i + 1), 'success'); renderVisual(); break;
     }
     case 'pk-url': visUseUrl(); break;
+    case 'pk-google': visOpenGoogle(); break;
+    case 'pk-paste': visPaste(); break;
     case 'pk-remove': { const P = Vis.pick; if (!P || !w) return; visSetPic(w, P.i, null); $('#visPickDlg')?.close(); toast('Đã bỏ hình'); renderVisual(); break; }
     case 'mode': if (Vis.listening) Vis.rec?.stop(); Vis.text = $('#vText')?.value ?? Vis.text; Vis.mode = el.dataset.m; renderVisual(); $('#visPractice')?.scrollIntoView({ block: 'start' }); break;
     case 'check': visCheck(); break;

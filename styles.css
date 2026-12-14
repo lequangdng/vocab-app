@@ -1122,3 +1122,14 @@ dialog.mopt-dlg{width:min(520px,calc(100% - 32px))}
 .dagree{display:inline-block;font-size:11px;font-weight:600;padding:0 7px;border-radius:99px;background:var(--surface-2);color:var(--muted);vertical-align:1px;white-space:nowrap}
 .dagree.hi{background:var(--primary-soft);color:var(--primary)}
 .dtag{display:inline-block;font-size:10.5px;font-style:normal;font-weight:600;padding:0 6px;border-radius:99px;background:var(--surface-2);color:var(--muted);vertical-align:1px;white-space:nowrap}
+
+/* ===== v1.18: chọn hình từ Google Hình ảnh ===== */
+.vp-google{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface-2)}
+.vg-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.vg-steps{margin:0;padding-left:18px;color:var(--muted);line-height:1.5;display:flex;flex-direction:column;gap:2px}
+.vp-drop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:2px dashed var(--border);border-radius:12px;background:var(--surface);transition:border-color .15s,background .15s}
+.vp-drop.over{border-color:var(--primary);background:var(--primary-soft)}
+.vp-google.back .vp-drop{border-color:var(--primary)}
+.vp-google.back [data-v="pk-paste"]{animation:pulse 1.4s ease-in-out 3}
+.vg-or{display:flex;align-items:center;gap:10px;margin-top:4px}
+.vg-or::before,.vg-or::after{content:"";flex:1;border-top:1px solid var(--border)}
