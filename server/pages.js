@@ -141,7 +141,12 @@ textarea{min-height:76px;resize:vertical}
 .ai-key{padding:10px 12px;border-radius:12px;font-size:13.5px;line-height:1.55;margin-bottom:12px}
 .ai-key.ok{background:var(--success-soft)}.ai-key.no{background:var(--warn-soft)}
 .pill.ai-on{background:var(--primary-soft);color:var(--primary);cursor:pointer;border:0;font:inherit;font-size:12px;font-weight:700}
-.pill.ai-off{background:var(--surface-2);color:var(--muted);cursor:pointer;border:1px solid var(--border);font:inherit;font-size:12px;font-weight:700}
+.ai-sw{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:2px 0;font:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.ai-sw i{position:relative;width:36px;height:20px;border-radius:20px;background:var(--border);transition:background .15s;flex:none}
+.ai-sw i::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}
+.ai-sw.on{color:var(--primary)}.ai-sw.on i{background:var(--primary)}.ai-sw.on i::after{left:18px}
+.ai-sw:disabled{opacity:.5;cursor:not-allowed}
+.ai-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ai-cell .small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 section h3{margin:16px 0 4px;font-size:14.5px}
 @media (max-width:700px){.ai-models{grid-template-columns:1fr}.ai-sum{grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(2,1fr)}.add{grid-template-columns:1fr}
@@ -319,7 +324,7 @@ function aiCell(u) {
   const stat = '<span class="small">' + (e.on ? 'Hôm nay ' + r.today + '/' + e.lim + (r.daily > 0 ? ' (riêng)' : '') + ' · ' : '') + '30 ngày: ' + r.n30 + ' lượt · ' + money(r.cost30) + '</span>';
   if (u.admin) return '<span class="pill ai-on" style="cursor:default">' + (AI.access === 'off' ? 'AI đang tắt' : 'Luôn được dùng') + '</span>' + stat;
   if (u.status === 'blocked') return '<span class="small">—</span>';
-  return '<button class="pill ' + (e.on ? 'ai-on' : 'ai-off') + '" data-ai="toggle" data-e="' + esc(u.email) + '" title="Bấm để ' + (e.on ? 'chặn' : 'cho phép') + ' dùng AI"' + (AI.access === 'off' ? ' disabled' : '') + '>' + (e.on ? '✓ Được dùng' : 'Không') + '</button> <button class="btn sm" style="padding:2px 8px" data-ai="limit" data-e="' + esc(u.email) + '" title="Hạn mức riêng">Hạn mức</button>' + stat;
+  return '<div class="ai-line"><button class="ai-sw ' + (e.on ? 'on' : '') + '" role="switch" aria-checked="' + e.on + '" data-ai="toggle" data-e="' + esc(u.email) + '" title="Bấm để ' + (e.on ? 'tắt' : 'bật') + ' AI cho người này"' + (AI.access === 'off' ? ' disabled' : '') + '><i></i>' + (e.on ? 'Đang bật' : 'Đang tắt') + '</button><button class="btn sm" style="padding:2px 8px" data-ai="limit" data-e="' + esc(u.email) + '" title="Đặt số lượt AI riêng mỗi ngày (không bật/tắt quyền)">Hạn mức</button></div>' + stat;
 }
 async function loadAI() {
   const r = await fetch('/api/admin/ai', { cache: 'no-store' });
@@ -355,7 +360,7 @@ document.addEventListener('click', async e => {
   const em = b.dataset.e, u = D.users.find(x => x.email === em); if (!u) return;
   if (b.dataset.ai === 'toggle') return aiAct({ op: 'user', emails: [em], allowed: !aiEff(u).on });
   const cur = (AI.users[em] || {}).daily || 0;
-  const v = prompt('Hạn mức AI riêng cho ' + em + ' (lượt/ngày).\\nĐể 0 để dùng theo cài đặt chung (' + AI.limit + ').', cur);
+  const v = prompt('Hạn mức AI riêng cho ' + em + ' (lượt/ngày).\\nĐể 0 để dùng theo cài đặt chung (' + AI.limit + ').' + (aiEff(u).on ? '' : '\\n\\nLưu ý: người này đang TẮT AI. Hạn mức chỉ đặt số lượt; muốn cho dùng, hãy bấm công tắc ở cột AI.'), cur);
   if (v === null) return;
   if (!/^\\d+$/.test(v.trim())) { toast('Hãy nhập một số từ 0 đến 1000'); return; }
   aiAct({ op: 'user', emails: [em], daily: +v.trim() });
