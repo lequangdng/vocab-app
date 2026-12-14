@@ -37,11 +37,14 @@ Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. �
 - **Naver** (english.dict.naver.com, Anh–Việt): nghĩa theo từ loại, ví dụ ngắn có bản dịch, cụm từ chứa từ đó;
 - **tudien.net**: nghĩa Anh–Việt kèm ví dụ, định nghĩa tiếng Anh, từ đồng nghĩa, kết hợp từ (collocation).
 
-Cách tổng hợp:
-- Nghĩa được nhóm theo từ loại. Nghĩa mà nhiều trang cùng nêu (so từng ý, bỏ dấu để không lệch vì lỗi chính tả của một trang) được ghép làm một, gắn nhãn **3/3 nguồn**, **2/3 nguồn**… và xếp lên trước. Khi các trang ghi khác nhau, ưu tiên câu chữ của vdict.com, rồi Naver, rồi tudien.net.
-- Phiên âm: chọn cách ghi được nhiều trang dùng nhất. Từ loại: lấy nhóm được nhiều trang xác nhận nhất.
-- Ví dụ: gộp và bỏ trùng, ưu tiên câu có bản dịch. Đồng nghĩa: từ được nhiều trang nêu xếp trước.
-- **Điền tự động** điền các ô còn trống bằng những nghĩa được nhiều nguồn xác nhận nhất (tối đa 5).
+Cách tổng hợp (khách quan, không trang nào được ưu tiên cố định):
+- **Luân phiên**: thứ tự 3 trang thay đổi theo từng từ tra, nên không trang nào luôn đứng đầu.
+- **Đồng thuận trước**: nghĩa mà nhiều trang cùng nêu (so từng ý, bỏ dấu) được ghép làm một và xếp lên trước, kèm nhãn số trang và tên trang, vd **3/3 · Naver · tudien · vdict**. Các mục chỉ một trang có thì xếp **xen kẽ** giữa các trang (trang A mục 1, trang B mục 1, trang C mục 1, trang A mục 2…).
+- **Câu chữ của nghĩa gộp**: chọn cách ghi giống các cách ghi còn lại nhiều nhất ("trung tâm" nhất); hoà thì theo thứ tự luân phiên. Riêng khi tudien.net chỉ khác trang khác ở dấu (trang này hay ghi "â" thay cho "ã"), dùng cách ghi của trang kia.
+- **Phiên âm, từ loại, đồng nghĩa**: chọn theo đa số; hoà thì theo thứ tự luân phiên.
+- **Ví dụ, cụm từ, định nghĩa tiếng Anh, kết hợp từ, lưu ý**: xếp xen kẽ giữa các trang; mỗi mục có nhãn nguồn nhỏ.
+- Dòng **Đóng góp** cho biết mỗi trang góp bao nhiêu mục vào kết quả đang hiện và phiên âm lấy theo trang nào.
+- **Điền tự động** điền các ô còn trống bằng tối đa 5 nghĩa được nhiều trang xác nhận nhất; 2 câu ví dụ ưu tiên lấy từ 2 trang khác nhau.
 - Dòng **Tổng hợp từ** cho biết trang nào có kết quả (✓), trang nào không có từ này hoặc không đọc được (gạch ngang); bấm tên trang để mở trang gốc. Một trang lỗi không làm hỏng kết quả của các trang còn lại.
 
 Bấm **+ Nghĩa / + Ví dụ / + Ghi chú** để chèn từng mục.

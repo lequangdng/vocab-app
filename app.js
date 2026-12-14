@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.17.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -386,7 +386,7 @@ const DICT_SRC = {
   naver: { name: 'Naver', short: 'N', url: w => 'https://en.dict.naver.com/english-vietnamese-dictionary/#/search?query=' + encodeURIComponent(w.trim()) },
   tudien: { name: 'tudien.net', short: 'T', url: w => 'https://tudien.net/search?dictionary=en-vi&word=' + encodeURIComponent(w.trim()) }
 };
-const DICT_ORDER = ['vdict', 'naver', 'tudien'];     // thứ tự ưu tiên câu chữ khi các nguồn nói cùng một nghĩa
+const DICT_ORDER = ['vdict', 'naver', 'tudien'];     // chỉ là thứ tự gọi; khi tổng hợp không trang nào được ưu tiên cố định (xem mergeDict)
 const POS_VI_KEY = [[/cụm động từ|phrasal/, 'phrasal verb'], [/thành ngữ|idiom/, 'idiom'], [/động từ|verb/, 'verb'], [/danh từ|noun/, 'noun'],
   [/tính từ|adjective|^adj/, 'adjective'], [/phó từ|trạng từ|adverb|^adv/, 'adverb'], [/đại từ|pronoun/, 'pronoun'], [/giới từ|preposition/, 'preposition'],
   [/liên từ|conjunction/, 'conjunction'], [/thán từ|interjection/, 'interjection'], [/cụm từ|phrase/, 'phrase']];
@@ -397,15 +397,16 @@ const deAccent = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 
 const viKey = s => deAccent(String(s).toLowerCase()).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9;,\s]/g, ' ').replace(/\s+/g, ' ').trim();
 const viChunks = s => new Set(viKey(s).split(/[;,]/).map(x => x.trim()).filter(Boolean));
 const upFirst = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-/* Hai nghĩa giống nhau? So từng ý (tách bởi ; ,) bỏ dấu; đủ nửa số ý của nghĩa ngắn hơn trùng nhau là cùng một nghĩa */
-function sameSense(a, b) {
+/* Mức giống nhau của hai nghĩa (0–1): so từng ý (tách bởi ; ,) đã bỏ dấu; nếu ít ý trùng thì so theo từng chữ */
+function senseScore(a, b) {
   const A = viChunks(a), B = viChunks(b);
-  if (!A.size || !B.size) return false;
+  if (!A.size || !B.size) return 0;
   let n = 0; for (const x of A) if (B.has(x)) n++;
-  if (n / Math.min(A.size, B.size) >= 0.5) return true;
+  const s1 = n / Math.min(A.size, B.size);
   const ta = new Set(viKey(a).split(/[\s;,]+/)), tb = new Set(viKey(b).split(/[\s;,]+/));
   let m = 0; for (const x of ta) if (tb.has(x)) m++;
-  return m / (ta.size + tb.size - m) >= 0.6;
+  const s2 = m / (ta.size + tb.size - m);
+  return Math.max(s1, s2 >= 0.6 ? s2 : s2 * 0.8);
 }
 const splitMain = s => { s = String(s).trim().replace(/\.$/, ''); const i = s.indexOf(';'); return i < 0 ? { main: s, alt: '' } : { main: s.slice(0, i).trim(), alt: s.slice(i + 1).trim() }; };
 async function fetchText(path, ms = 9000) {
@@ -478,12 +479,18 @@ async function srcTudien(word) {
     for (const li of ev.querySelectorAll(':scope > ul > li')) {
       const pos = posKeyOf(txt(li.querySelector(':scope > b')));
       const sItems = [...li.querySelectorAll(':scope > ul > li')].map(m => {
+        // Thành ngữ: dòng đỏ viết nghiêng, nghĩa nằm ở dòng con
+        if (m.querySelector(':scope > font i')) {
+          const mean = [...m.querySelectorAll(':scope > ul > li')].map(txt).filter(Boolean).join('; ');
+          if (out.phrases.length < 8 && mean) out.phrases.push({ text: txt(m.querySelector(':scope > font')), label: 'thành ngữ', mean });
+          return null;
+        }
         const exs = [...m.querySelectorAll(':scope > ul > li')].map(e => {
           const en = txt(e.querySelector('b')), all = txt(e);
           return { en, vi: all.slice(all.indexOf(en) + en.length).replace(/^\s*:\s*/, '') };
         }).filter(e => e.en);
         return { ...splitMain(txt(m.querySelector(':scope > font'))), expl: '', examples: exs };
-      }).filter(x => x.main);
+      }).filter(x => x && x.main);
       if (sItems.length) out.senses.push({ pos, items: sItems });
     }
   }
@@ -507,50 +514,94 @@ async function srcTudien(word) {
   return out;
 }
 
-/* Gộp kết quả các nguồn thành một mục từ */
+/* Gộp kết quả các nguồn thành một mục từ — khách quan, không ưu tiên cố định trang nào:
+   - Thứ tự luân phiên các trang thay đổi theo từng từ tra (rotOrder), nên không trang nào luôn đứng đầu.
+   - Mục có nhiều trang xác nhận xếp trước; các mục có cùng số nguồn được xếp xen kẽ từng trang (V1, N1, T1, V2, N2…).
+   - Câu chữ của một nghĩa gộp lấy theo cách ghi "trung tâm" nhất (giống các cách ghi khác nhiều nhất), không mặc định theo trang nào.
+   - Phiên âm, từ loại, đồng nghĩa: chọn theo đa số; hoà thì theo thứ tự luân phiên. */
+function rotOrder(word, srcs) {
+  let h = 0; for (const ch of word.toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const r = h % srcs.length;
+  return [...srcs.slice(r), ...srcs.slice(0, r)];
+}
 function mergeDict(word, results) {
   const got = results.filter(r => r.found);
-  const M = { word: got.find(r => r.src === 'vdict')?.word || word, sources: results, ipa: '', ipaUS: '', ipaUK: '', summary: got.find(r => r.summary)?.summary || '',
-    senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [] };
-  // Phiên âm: chọn cách ghi được nhiều nguồn dùng nhất (bằng nhau thì ưu tiên vdict.com)
-  // (chuẩn hoá cách ghi trước khi so: ' → ˈ, ʤ → dʒ, ɹ → r như từ điển thông thường)
+  const ord = rotOrder(word, got.map(r => r.src));
+  const pos = src => ord.indexOf(src);
+  const rr = (src, rank) => rank * 3 + pos(src);            // khoá xếp xen kẽ: hạng trong trang × 3 + vị trí luân phiên
+  const M = { word: word.trim(), sources: results, order: ord, ipa: '', summary: '',
+    senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [], contrib: {} };
+  // Phiên âm: đa số; hoà thì theo thứ tự luân phiên (chuẩn hoá ' → ˈ, ʤ → dʒ, ɹ → r trước khi so)
   const ipaStd = s => s.trim().replace(/^[/[]|[/\]]$/g, '').trim().replace(/'/g, 'ˈ').replace(/ʤ/g, 'dʒ').replace(/ʧ/g, 'tʃ').replace(/ɹ/g, 'r');
   const votes = new Map();
-  for (const r of got) if (r.ipa) { const t = ipaStd(r.ipa), k = t.replace(/\s/g, ''); const v = votes.get(k) || { n: 0, text: '/' + t + '/' }; v.n++; votes.set(k, v); }
-  M.ipa = [...votes.values()].sort((a, b) => b.n - a.n)[0]?.text || '';
-  M.ipaUS = got.find(r => r.ipaUS)?.ipaUS || ''; M.ipaUK = got.find(r => r.ipaUK)?.ipaUK || '';
-  // Nghĩa: nhóm theo từ loại, ghép nghĩa trùng giữa các nguồn
-  const groups = new Map(); let order = 0;
-  for (const src of DICT_ORDER) for (const r of got.filter(x => x.src === src)) for (const s of r.senses) {
-    const pos = s.pos || '';
-    if (!groups.has(pos)) groups.set(pos, { pos, items: [], first: order++ });
-    const g = groups.get(pos);
-    for (const it of s.items) {
-      const full = it.main + (it.alt ? '; ' + it.alt : '');
-      const hit = g.items.find(x => sameSense(x.main + (x.alt ? '; ' + x.alt : ''), full));
-      if (hit) {
-        hit.srcs.add(src);
-        if (!hit.expl && it.expl) hit.expl = it.expl;
-        for (const e of it.examples) if (!hit.examples.some(x => viKey(x.en) === viKey(e.en))) hit.examples.push(e);
-      } else g.items.push({ main: upFirst(it.main), alt: it.alt, expl: it.expl || '', examples: [...it.examples], srcs: new Set([src]), first: order++ });
+  for (const r of got) if (r.ipa) {
+    const t = ipaStd(r.ipa), k = t.replace(/\s/g, '');
+    const v = votes.get(k) || { n: 0, text: '/' + t + '/', p: pos(r.src), srcs: [] }; v.n++; v.p = Math.min(v.p, pos(r.src)); v.srcs.push(r.src); votes.set(k, v);
+  }
+  const ipaBest = [...votes.values()].sort((a, b) => b.n - a.n || a.p - b.p)[0];
+  M.ipa = ipaBest?.text || ''; M.ipaSrcs = ipaBest?.srcs || [];
+  // Nghĩa: nhóm theo từ loại, ghép nghĩa trùng giữa các trang
+  const groups = new Map();
+  for (const r of got) {
+    let rank = 0;
+    for (const s of r.senses) {
+      const p = s.pos || '';
+      if (!groups.has(p)) groups.set(p, { pos: p, items: [] });
+      const g = groups.get(p);
+      for (const it of s.items) {
+        const full = it.main + (it.alt ? '; ' + it.alt : '');
+        const key = rr(r.src, rank++);
+        const exs = it.examples.map((e, i) => ({ ...e, src: r.src, k: rr(r.src, i) }));
+        let best = null, bestS = 0;
+        for (const x of g.items) { if (x.srcs.has(r.src)) continue; const sc = Math.max(...x.variants.map(v => senseScore(v.full, full))); if (sc > bestS) { bestS = sc; best = x; } }
+        if (best && bestS >= 0.5) {
+          best.srcs.add(r.src); best.variants.push({ src: r.src, full, main: it.main, alt: it.alt }); best.key = Math.min(best.key, key);
+          if (it.expl) best.expls.push({ src: r.src, text: it.expl });
+          for (const e of exs) if (!best.examples.some(x => viKey(x.en) === viKey(e.en))) best.examples.push(e);
+        } else g.items.push({ srcs: new Set([r.src]), variants: [{ src: r.src, full, main: it.main, alt: it.alt }], expls: it.expl ? [{ src: r.src, text: it.expl }] : [], examples: exs, key });
+      }
     }
   }
   for (const g of groups.values()) {
-    g.items.sort((a, b) => b.srcs.size - a.srcs.size || a.first - b.first);
-    g.items.forEach(it => it.examples.sort((a, b) => (b.vi ? 1 : 0) - (a.vi ? 1 : 0)));
-    g.score = Math.max(...g.items.map(i => i.srcs.size)) * 100 + g.items.reduce((n, i) => n + i.srcs.size, 0);
+    for (const it of g.items) {
+      // cách ghi đại diện: giống các cách ghi còn lại nhiều nhất; hoà thì theo thứ tự luân phiên
+      // tudien.net hay ghi sai dấu (vd "co giân" thay vì "co giãn"): nếu chỉ khác trang khác ở dấu thì nhường cách ghi của trang kia
+      const accentOnly = v => v.src === 'tudien' && it.variants.some(o => o !== v && viKey(o.full) === viKey(v.full) && o.full.toLowerCase() !== v.full.toLowerCase());
+      const sc = it.variants.map(v => ({ v, s: it.variants.reduce((n, o) => n + (o === v ? 0 : senseScore(v.full, o.full)), 0) - (accentOnly(v) ? 1 : 0) }));
+      sc.sort((a, b) => b.s - a.s || pos(a.v.src) - pos(b.v.src));
+      const rep = sc[0].v;
+      it.main = upFirst(rep.main); it.alt = rep.alt; it.textSrc = rep.src;
+      it.expls.sort((a, b) => pos(a.src) - pos(b.src)); it.expl = it.expls[0]?.text || ''; it.explSrc = it.expls[0]?.src || '';
+      it.examples.sort((a, b) => (b.vi ? 1 : 0) - (a.vi ? 1 : 0) || a.k - b.k);
+      // ví dụ hiển thị lấy từ các trang khác nhau trước
+      const seen = new Set(), first = [], rest = [];
+      for (const e of it.examples) (seen.has(e.src) ? rest : (seen.add(e.src), first)).push(e);
+      it.examples = [...first, ...rest];
+    }
+    g.items.sort((a, b) => b.srcs.size - a.srcs.size || a.key - b.key);
+    g.score = Math.max(...g.items.map(i => i.srcs.size)) * 1000 + g.items.reduce((n, i) => n + i.srcs.size, 0) * 10 - Math.min(...g.items.map(i => i.key)) / 100;
   }
-  M.senses = [...groups.values()].sort((a, b) => b.score - a.score || a.first - b.first).map(g => ({ pos: g.pos, posVi: posLabelVi(g.pos), items: g.items }));
-  // Đồng nghĩa: nguồn nào cũng có thì xếp trước
-  const rank = lists => { const c = new Map(); lists.flat().forEach((w, i) => { const k = w.toLowerCase(); const v = c.get(k) || { w, n: 0, i }; v.n++; c.set(k, v); }); return [...c.values()].sort((a, b) => b.n - a.n || a.i - b.i).map(v => v.w); };
-  M.synonyms = rank(got.map(r => r.synonyms)).slice(0, 12);
-  M.antonyms = rank(got.map(r => r.antonyms)).slice(0, 8);
+  M.senses = [...groups.values()].sort((a, b) => b.score - a.score).map(g => ({ pos: g.pos, posVi: posLabelVi(g.pos), items: g.items }));
+  // Đồng nghĩa / trái nghĩa: nhiều trang nêu xếp trước, còn lại xen kẽ giữa các trang
+  const rank = field => {
+    const c = new Map();
+    for (const r of got) r[field].forEach((w, i) => { const k = w.toLowerCase(); const v = c.get(k) || { w, n: 0, k: rr(r.src, i), srcs: [] }; v.n++; v.k = Math.min(v.k, rr(r.src, i)); v.srcs.push(r.src); c.set(k, v); });
+    return [...c.values()].sort((a, b) => b.n - a.n || a.k - b.k);
+  };
+  M.synonyms = rank('synonyms').slice(0, 12).map(v => v.w);
+  M.antonyms = rank('antonyms').slice(0, 8).map(v => v.w);
+  // Cụm từ, định nghĩa tiếng Anh, kết hợp từ, lưu ý: xen kẽ giữa các trang, ghi rõ nguồn
+  const interleave = (field, max) => {
+    const all = got.flatMap(r => r[field].map((x, i) => ({ ...(typeof x === 'string' ? { text: x } : x), src: r.src, k: rr(r.src, i) })));
+    return all.sort((a, b) => a.k - b.k).slice(0, max);
+  };
   const ph = new Map();
-  for (const r of got) for (const p of r.phrases) { const k = viKey(p.text).replace(/^to /, ''); if (!ph.has(k)) ph.set(k, p); }
+  for (const p of interleave('phrases', 50)) { const k = viKey(p.text).replace(/^to /, ''); if (!ph.has(k)) ph.set(k, p); }
   M.phrases = [...ph.values()].slice(0, 8);
-  M.notes = got.flatMap(r => r.notes);
-  M.defsEn = got.flatMap(r => r.defsEn).slice(0, 4);
-  M.colloc = got.flatMap(r => r.colloc).slice(0, 5);
+  M.notes = interleave('notes', 6);
+  M.defsEn = interleave('defsEn', 4);
+  M.colloc = interleave('colloc', 5);
+  M.summary = got.map(r => r.summary).find(Boolean) || '';
   M.found = !!(M.senses.length || M.summary || M.defsEn.length);
   return M;
 }
@@ -1603,8 +1654,14 @@ function renderDict(panel, v, word) {
   const getM = k => flat.find(m => m.key === k);
   const meaningLine = (m, withPos) => (withPos && m.pos ? `(${POS_SHORT[m.pos] || m.pos}) ` : '') + m.main + (m.alt ? '; ' + m.alt : '');
   const multiPos = senses.length > 1;
-  const badge = m => nSrc > 1 ? `<span class="dagree ${m.srcs.size >= 2 ? 'hi' : ''}" title="${[...m.srcs].map(s => DICT_SRC[s].name).join(', ')}">${m.srcs.size}/${nSrc} nguồn</span>` : '';
-  const srcLine = v.sources.map(r => `<a class="dsrc ${r.found ? 'ok' : 'no'}" href="${esc(r.url)}" target="_blank" rel="noopener" title="${r.found ? 'Có kết quả' : r.ok ? 'Không có từ này' : 'Không đọc được trang này'}">${DICT_SRC[r.src].name}</a>`).join('');
+  const sname = s => DICT_SRC[s].name.replace(/\.(com|net)$/, '');
+  const tag = s => `<span class="dtag t-${s}" title="Nguồn: ${DICT_SRC[s].name}">${sname(s)}</span>`;
+  const badge = m => `<span class="dagree ${m.srcs.size >= 2 ? 'hi' : ''}" title="Câu chữ theo ${DICT_SRC[m.textSrc].name}">${nSrc > 1 ? `${m.srcs.size}/${nSrc} · ` : ''}${v.order.filter(s => m.srcs.has(s)).map(sname).join(' · ')}</span>`;
+  // Mỗi trang góp bao nhiêu mục vào phần đang hiển thị
+  const contrib = Object.fromEntries(v.order.map(s => [s, 0]));
+  flat.forEach(m => m.srcs.forEach(s => contrib[s]++));
+  [...v.phrases.slice(0, 6), ...v.defsEn, ...v.colloc, ...v.notes].forEach(x => contrib[x.src]++);
+  const srcLine = [...v.sources].sort((a, b) => (v.order.indexOf(a.src) + 1 || 9) - (v.order.indexOf(b.src) + 1 || 9)).map(r => `<a class="dsrc ${r.found ? 'ok' : 'no'}" href="${esc(r.url)}" target="_blank" rel="noopener" title="${r.found ? 'Có kết quả' : r.ok ? 'Không có từ này' : 'Không đọc được trang này'}">${DICT_SRC[r.src].name}</a>`).join('');
   panel.innerHTML = `
     <div class="row">
       <h4>${esc(v.word)}</h4>${v.ipa ? `<span class="muted">${esc(v.ipa)}</span>` : ''}
@@ -1614,26 +1671,27 @@ function renderDict(panel, v, word) {
       <button type="button" class="icon-btn" id="dClose" aria-label="Đóng">${icon('x')}</button>
     </div>
     <div class="dict-srcs" style="margin-top:6px"><span class="small muted">Tổng hợp từ:</span>${srcLine}</div>
-    <div class="small muted" style="margin-top:4px">Nghĩa được nhiều nguồn cùng nêu xếp lên trước. Bấm <b>+ Nghĩa</b> / <b>+ Ví dụ</b> để chèn vào ô tương ứng.</div>
+    ${nSrc > 1 ? `<div class="small muted" style="margin-top:4px">Đóng góp: ${v.order.map(s => `${DICT_SRC[s].name} <b>${contrib[s]}</b> mục`).join(' · ')}${v.ipaSrcs?.length ? ` · phiên âm theo ${v.ipaSrcs.map(s => DICT_SRC[s].name).join(', ')}` : ''}</div>` : ''}
+    <div class="small muted" style="margin-top:2px">Nghĩa được nhiều trang cùng nêu xếp trước; các mục còn lại xếp xen kẽ giữa các trang. Bấm <b>+ Nghĩa</b> / <b>+ Ví dụ</b> để chèn vào ô tương ứng.</div>
     ${senses.length ? '' : v.summary ? `<div class="dict-meaning">${esc(v.summary)}</div>` : ''}
     ${senses.map(s => `<div class="dict-meaning"><span class="pos vd">${esc(s.posVi)}</span>
       ${s.items.map(m => `<div class="dict-def"><div class="txt"><b>${esc(m.main)}</b>${m.alt ? `<span class="muted">; ${esc(m.alt)}</span>` : ''} ${badge(m)}
-          ${m.expl ? `<div class="expl">${esc(m.expl)}</div>` : ''}
-          ${m.examples.slice(0, 2).map((e, ei) => `<div class="ex">“${esc(e.en)}”${e.vi ? ` <span class="vi">— ${esc(e.vi)}</span>` : ''}
+          ${m.expl ? `<div class="expl">${esc(m.expl)} ${nSrc > 1 ? tag(m.explSrc) : ''}</div>` : ''}
+          ${m.examples.slice(0, 2).map((e, ei) => `<div class="ex">“${esc(e.en)}”${e.vi ? ` <span class="vi">— ${esc(e.vi)}</span>` : ''} ${nSrc > 1 ? tag(e.src) : ''}
             <button type="button" class="mini" data-de="${m.key}.${ei}">+ Ví dụ</button></div>`).join('')}</div>
         <div class="btns"><button type="button" class="mini" data-dm="${m.key}">+ Nghĩa</button></div></div>`).join('')}
     </div>`).join('')}
     ${v.defsEn.length ? `<div class="dict-meaning"><span class="pos vd">Định nghĩa tiếng Anh</span>
-      ${v.defsEn.map((d, i) => `<div class="dict-def"><div class="txt">${d.pos ? `<span class="pos">${esc(POS_SHORT[d.pos] || d.pos)}</span> ` : ''}${esc(d.def)}</div>
+      ${v.defsEn.map((d, i) => `<div class="dict-def"><div class="txt">${d.pos ? `<span class="pos">${esc(POS_SHORT[d.pos] || d.pos)}</span> ` : ''}${esc(d.def)} ${tag(d.src)}</div>
         <div class="btns"><button type="button" class="mini" data-dd="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
     ${v.phrases.length ? `<div class="dict-meaning"><span class="pos vd">Cụm từ &amp; thành ngữ</span>
-      ${v.phrases.slice(0, 6).map((p, i) => `<div class="dict-def"><div class="txt"><b>${esc(p.text)}</b>${p.label ? ` <span class="pos">${esc(p.label)}</span>` : ''}<div class="expl">${esc(p.mean)}</div></div>
+      ${v.phrases.slice(0, 6).map((p, i) => `<div class="dict-def"><div class="txt"><b>${esc(p.text)}</b>${p.label ? ` <span class="pos">${esc(p.label)}</span>` : ''} ${tag(p.src)}<div class="expl">${esc(p.mean)}</div></div>
         <div class="btns"><button type="button" class="mini" data-dp="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
     ${v.colloc.length ? `<div class="dict-meaning"><span class="pos vd">Kết hợp từ thường gặp</span>
-      ${v.colloc.map((c, i) => `<div class="dict-def"><div class="txt"><b>${esc(c.label)}</b> ${esc(c.words)}${c.ex ? `<div class="ex">“${esc(c.ex)}”</div>` : ''}</div>
+      ${v.colloc.map((c, i) => `<div class="dict-def"><div class="txt"><b>${esc(c.label)}</b> ${esc(c.words)} ${tag(c.src)}${c.ex ? `<div class="ex">“${esc(c.ex)}”</div>` : ''}</div>
         <div class="btns"><button type="button" class="mini" data-dc="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
     ${v.notes.length ? `<div class="dict-meaning"><span class="pos vd">Lưu ý sử dụng</span>
-      ${v.notes.map((n, i) => `<div class="dict-def"><div class="txt">${esc(n)}</div><div class="btns"><button type="button" class="mini" data-dn="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
+      ${v.notes.map((n, i) => `<div class="dict-def"><div class="txt">${esc(n.text)} ${tag(n.src)}</div><div class="btns"><button type="button" class="mini" data-dn="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
     ${v.synonyms.length ? `<div style="margin-top:10px"><b class="small">Đồng nghĩa:</b> ${v.synonyms.map(s => `<button type="button" class="syn" data-dsyn="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
     ${v.antonyms.length ? `<div style="margin-top:6px"><b class="small">Trái nghĩa:</b> ${v.antonyms.map(s => `<button type="button" class="syn" data-dant="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
     ${dictLinks(word)}`;
@@ -1647,7 +1705,7 @@ function renderDict(panel, v, word) {
     if (d.dm) appendLine($('#fMeaning'), meaningLine(getM(d.dm), multiPos));
     else if (d.de) { const [si, mi, ei] = d.de.split('.'); const ex = getM(si + '.' + mi).examples[+ei]; addExampleRow(ex.en, ex.vi); cleanEmptyExamples(); }
     else if (d.dp) { const p = v.phrases[+d.dp]; appendLine($('#fNotes'), `${p.text}${p.label ? ` (${p.label})` : ''}: ${p.mean}`); }
-    else if (d.dn) appendLine($('#fNotes'), v.notes[+d.dn]);
+    else if (d.dn) appendLine($('#fNotes'), v.notes[+d.dn].text);
     else if (d.dd) appendLine($('#fNotes'), v.defsEn[+d.dd].def);
     else if (d.dc) appendLine($('#fNotes'), collocLine(v.colloc[+d.dc]));
     else if (d.dsyn) addList('#fSyn', d.dsyn);
@@ -1659,13 +1717,19 @@ function renderDict(panel, v, word) {
     if (!$('#fIpa').value.trim() && v.ipa) $('#fIpa').value = v.ipa;
     if (!$('#fPos').value && senses[0]?.pos && POS.some(x => x[0] === senses[0].pos)) $('#fPos').value = senses[0].pos;
     // Nghĩa: lấy các nghĩa được nhiều nguồn xác nhận nhất (tối đa 5), giữ thứ tự từ loại
-    const best = senses.flatMap(s => s.items.slice(0, 3)).sort((a, b) => b.srcs.size - a.srcs.size).slice(0, 5);
+    const best = senses.flatMap(s => s.items.slice(0, 3)).sort((a, b) => b.srcs.size - a.srcs.size || a.key - b.key).slice(0, 5);
     const picked = flat.filter(m => best.includes(m));
     if (!$('#fMeaning').value.trim()) $('#fMeaning').value = picked.map(m => meaningLine(m, multiPos)).join('\n') || v.summary;
-    if (!$('#fNotes').value.trim()) $('#fNotes').value = [...v.notes, ...v.phrases.slice(0, 3).map(p => `${p.text}: ${p.mean}`), ...v.colloc.slice(0, 2).map(collocLine)].join('\n');
+    if (!$('#fNotes').value.trim()) $('#fNotes').value = [...v.notes.slice(0, 2).map(n => n.text), ...v.phrases.slice(0, 3).map(p => `${p.text}: ${p.mean}`), ...v.colloc.slice(0, 2).map(collocLine)].join('\n');
     if (!$('#fSyn').value.trim() && v.synonyms.length) $('#fSyn').value = v.synonyms.slice(0, 6).join(', ');
     if (!$('#fAnt').value.trim() && v.antonyms.length) $('#fAnt').value = v.antonyms.slice(0, 4).join(', ');
-    if (!hasEx()) { picked.flatMap(m => m.examples).sort((a, b) => (b.vi ? 1 : 0) - (a.vi ? 1 : 0)).slice(0, 2).forEach(ex => addExampleRow(ex.en, ex.vi)); cleanEmptyExamples(); }
+    if (!hasEx()) {
+      // 2 ví dụ có bản dịch, ưu tiên lấy từ 2 trang khác nhau
+      const exs = picked.flatMap(m => m.examples).sort((a, b) => (b.vi ? 1 : 0) - (a.vi ? 1 : 0) || a.k - b.k);
+      const two = []; for (const e of exs) if (two.length < 2 && !two.some(x => x.src === e.src)) two.push(e);
+      for (const e of exs) if (two.length < 2 && !two.includes(e)) two.push(e);
+      two.forEach(ex => addExampleRow(ex.en, ex.vi)); cleanEmptyExamples();
+    }
     toast(`Đã điền thông tin tổng hợp từ ${nSrc} từ điển. Hãy kiểm tra lại!`, 'success');
   };
 }
