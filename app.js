@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.23.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -187,7 +187,7 @@ function mergePrefs(a, b) {
 function blankWord() {
   const now = Date.now();
   return {
-    id: uid(), word: '', ipa: '', pos: '', meaning: '', notes: '', synonyms: '', antonyms: '',
+    id: uid(), word: '', ipa: '', pos: '', level: '', meaning: '', colloc: '', family: '', notes: '', synonyms: '', antonyms: '', related: '',
     examples: [], tags: '', starred: false, learned: false, createdAt: now, updatedAt: now,
     srs: { ease: 2.5, interval: 0, reps: 0, lapses: 0, due: 0 },
     stats: { reviews: 0, correct: 0, wrong: 0, writes: 0, lastStudied: 0 }
@@ -199,7 +199,8 @@ function normalizeWord(w) {
   out.srs = { ...b.srs, ...(w.srs || {}) };
   out.stats = { ...b.stats, ...(w.stats || {}) };
   out.examples = Array.isArray(w.examples) ? w.examples.map(e => typeof e === 'string' ? { en: e, vi: '', gr: '' } : { en: e.en || '', vi: e.vi || '', gr: e.gr || '' }).filter(e => e.en) : [];
-  for (const k of ['word', 'ipa', 'pos', 'meaning', 'notes', 'synonyms', 'antonyms', 'tags']) out[k] = String(out[k] ?? '');
+  for (const k of ['word', 'ipa', 'pos', 'level', 'meaning', 'colloc', 'family', 'notes', 'synonyms', 'antonyms', 'related', 'tags']) out[k] = String(out[k] ?? '');
+  if (!LEVELS.includes(out.level)) out.level = '';
   // Hình minh hoạ cho từng nghĩa (Học qua hình ảnh): chỉ giữ link https hoặc ảnh nhỏ dạng data:image
   out.pics = (Array.isArray(w.pics) ? w.pics : []).filter(p => p && typeof p === 'object' && /^(https:\/\/|data:image\/)/i.test(String(p.url || '')) && String(p.url).length < 400000)
     .slice(0, 20).map(p => { const o = { sense: String(p.sense ?? ''), i: Number.isInteger(+p.i) ? +p.i : 0, url: String(p.url) };
@@ -225,6 +226,10 @@ const POS = [
   ['pronoun', 'Đại từ (pron)'], ['preposition', 'Giới từ (prep)'], ['conjunction', 'Liên từ (conj)'], ['interjection', 'Thán từ (interj)'],
   ['phrasal verb', 'Cụm động từ (phr v)'], ['idiom', 'Thành ngữ (idiom)'], ['phrase', 'Cụm từ (phrase)'], ['collocation', 'Kết hợp từ (collocation)']
 ];
+// Cấp độ CEFR (khung tham chiếu châu Âu) – giúp chọn từ cần học trước
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const LEVEL_NOTE = { A1: 'Mới bắt đầu', A2: 'Sơ cấp', B1: 'Trung cấp', B2: 'Trung cao cấp', C1: 'Cao cấp', C2: 'Thành thạo' };
+const levelTag = l => l ? `<span class="lvl lvl-${esc(l[0].toLowerCase())}" title="Cấp độ ${esc(l)} – ${esc(LEVEL_NOTE[l] || '')}">${esc(l)}</span>` : '';
 const POS_SHORT = { noun: 'n', verb: 'v', adjective: 'adj', adverb: 'adv', pronoun: 'pron', preposition: 'prep', conjunction: 'conj', interjection: 'interj', 'phrasal verb': 'phr v', idiom: 'idiom', phrase: 'phrase', collocation: 'colloc' };
 const posTag = p => p ? `<span class="pos">${esc(POS_SHORT[p] || p)}</span>` : '';
 const allTags = () => [...new Set(Store.words.flatMap(w => splitList(w.tags)))].sort((a, b) => a.localeCompare(b));
@@ -359,8 +364,8 @@ function senseScore(a, b) {
   const s2 = m / (ta.size + tb.size - m);
   return Math.max(s1, s2 >= 0.6 ? s2 : s2 * 0.8);
 }
-const emptySrc = (src, word) => ({ src, ok: true, found: false, url: DICT_SRC[src].url(word), word, ipa: '', audio: '', summary: '',
-  senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [] });
+const emptySrc = (src, word) => ({ src, ok: true, found: false, url: DICT_SRC[src].url(word), word, ipa: '', audio: '', summary: '', level: '',
+  senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [], family: [] });
 const fixSrc = (r, word) => ({ ...emptySrc(r.src, word), ...r, url: DICT_SRC[r.src]?.url(word) || '' });
 // Dữ liệu mở (+ phần AI nếu từ này đã có người tra). Trả về null nếu trang không chạy trên server của ứng dụng.
 async function dictFetch(word, ms = 12000) {
@@ -476,6 +481,10 @@ function mergeAll(word, sources) {
   const pick = ['ai', 'wikt', 'fdict'].map(s => sources.find(r => r.src === s && r.found && r.ipa)).find(Boolean);
   if (pick && (M.ipaSrcs?.length || 0) < 2) { M.ipa = '/' + pick.ipa.replace(/^[/[]|[/\]]$/g, '') + '/'; M.ipaSrcs = [pick.src]; }
   M.audio = sources.find(r => r.audio)?.audio || '';
+  // Cấp độ CEFR và họ từ: hiện chỉ AI cung cấp
+  const ai = sources.find(r => r.src === 'ai' && r.found);
+  M.level = LEVELS.includes(ai?.level) ? ai.level : '';
+  M.family = (ai?.family || []).filter(f => f && f.word).map(f => ({ ...f, src: 'ai' }));
   return M;
 }
 
@@ -677,12 +686,12 @@ const accuracy = w => w.stats.reviews ? Math.round(100 * w.stats.correct / w.sta
    ========================================================= */
 const FOLDER = 'Vocab-app-folder', FNAME = 'vocab-data.json';
 const FILE_GUIDE = 'File dữ liệu VocabNote. Có thể mở và sửa bằng trình soạn thảo văn bản (Notepad, TextEdit, VS Code…), nhớ lưu dạng UTF-8. ' +
-  '"prefs.pins": các tính năng được ghim vào menu (desktop = máy tính, mobile = điện thoại). Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "notes", "synonyms", "antonyms", "examples": [{"en": "...", "vi": "...", "gr": "phân tích ngữ pháp"}], "tags", "pics": hình minh hoạ cho từng nghĩa). ' +
+  '"prefs.pins": các tính năng được ghim vào menu (desktop = máy tính, mobile = điện thoại). Mỗi từ là một mục trong "words". Thêm từ mới: chỉ cần thêm {"word": "...", "meaning": "..."} (có thể thêm "ipa", "pos", "level" (A1…C2), "colloc" (kết hợp từ, cụm từ – mỗi dòng một mục), "family" (họ từ – mỗi dòng một mục), "notes", "synonyms", "antonyms", "related" (từ liên quan, cách nhau dấu phẩy), "examples": [{"en": "...", "vi": "...", "gr": "phân tích ngữ pháp"}], "tags", "pics": hình minh hoạ cho từng nghĩa). "meaning": mỗi dòng một nghĩa. ' +
   'Giữ nguyên "id" của các từ đã có. Xoá một mục trong "words" để xoá từ đó. Ứng dụng tự nhận thay đổi khi bạn lưu file.';
 
 function orderedWord(w) {
-  return { word: w.word, ipa: w.ipa, pos: w.pos, meaning: w.meaning, notes: w.notes, synonyms: w.synonyms, antonyms: w.antonyms,
-    examples: w.examples, tags: w.tags, starred: w.starred, learned: w.learned, ...(w.pics?.length ? { pics: w.pics } : {}),
+  return { word: w.word, ipa: w.ipa, pos: w.pos, level: w.level, meaning: w.meaning, colloc: w.colloc, family: w.family, notes: w.notes,
+    synonyms: w.synonyms, antonyms: w.antonyms, related: w.related, examples: w.examples, tags: w.tags, starred: w.starred, learned: w.learned, ...(w.pics?.length ? { pics: w.pics } : {}),
     id: w.id, createdAt: w.createdAt, updatedAt: w.updatedAt, srs: w.srs, stats: w.stats };
 }
 function fileObject() {
@@ -690,7 +699,7 @@ function fileObject() {
     words: Store.words.map(orderedWord), deleted: Store.data.deleted, log: Store.data.log, prefs: normPrefs(Store.data.prefs) };
 }
 const fileText = () => JSON.stringify(fileObject(), null, 2);
-const wordSig = w => JSON.stringify([w.word, w.ipa, w.pos, w.meaning, w.notes, w.synonyms, w.antonyms, w.examples, w.tags, !!w.starred, !!w.learned, w.srs, w.stats, w.pics || []]);
+const wordSig = w => JSON.stringify([w.word, w.ipa, w.pos, w.level, w.meaning, w.colloc, w.family, w.notes, w.synonyms, w.antonyms, w.related, w.examples, w.tags, !!w.starred, !!w.learned, w.srs, w.stats, w.pics || []]);
 
 /* Đưa nội dung một file dữ liệu vào sổ.
    mode: 'sync'    – file là bản chính; thay đổi chưa ghi trên máy được giữ lại
@@ -1308,7 +1317,7 @@ function renderListItems() {
     if (ListState.filter === 'starred' && !w.starred) return false;
     if (ListState.tag && !splitList(w.tags).includes(ListState.tag)) return false;
     if (q) {
-      const hay = [w.word, w.meaning, w.notes, w.synonyms, w.antonyms, w.tags, ...w.examples.map(e => e.en + ' ' + e.vi + ' ' + (e.gr || ''))].join(' ').toLowerCase();
+      const hay = [w.word, w.meaning, w.colloc, w.family, w.notes, w.synonyms, w.antonyms, w.related, w.tags, ...w.examples.map(e => e.en + ' ' + e.vi + ' ' + (e.gr || ''))].join(' ').toLowerCase();
       return hay.includes(q);
     }
     return true;
@@ -1338,7 +1347,7 @@ function wordRow(w) {
   const a = accuracy(w);
   return `<article class="card word-row" data-open="${w.id}">
     <div class="wr-main">
-      <div class="wr-top"><span class="wr-word">${esc(w.word)}</span>${w.ipa ? `<span class="wr-ipa">${esc(w.ipa)}</span>` : ''}${posTag(w.pos)}</div>
+      <div class="wr-top"><span class="wr-word">${esc(w.word)}</span>${w.ipa ? `<span class="wr-ipa">${esc(w.ipa)}</span>` : ''}${posTag(w.pos)}${levelTag(w.level)}</div>
       <div class="wr-meaning">${esc(w.meaning.replace(/\n/g, ' · ')) || '<i>Chưa có nghĩa</i>'}</div>
     </div>
     <div class="wr-meta">
@@ -1352,6 +1361,13 @@ function wordRow(w) {
   </article>`;
 }
 
+const SAMPLE_MORE = {
+  resilient: { level: 'C1', family: 'resilience (n): khả năng phục hồi\nresiliently (adv): một cách kiên cường', colloc: 'resilient to/against something: chịu được, chống chọi được\nremarkably resilient: kiên cường đáng kể' },
+  procrastinate: { level: 'C1', family: 'procrastination (n): sự trì hoãn\nprocrastinator (n): người hay trì hoãn', colloc: 'stop procrastinating: thôi trì hoãn' },
+  meticulous: { level: 'C1', family: 'meticulously (adv): một cách tỉ mỉ', colloc: 'meticulous about/in something: tỉ mỉ về việc gì\nmeticulous attention to detail: chú ý tỉ mỉ đến từng chi tiết', related: 'resilient' },
+  ubiquitous: { level: 'C2', family: 'ubiquity (n): sự có mặt khắp nơi' },
+  negotiate: { level: 'B2', family: 'negotiation (n): cuộc đàm phán\nnegotiator (n): người đàm phán\nnegotiable (adj): có thể thương lượng', colloc: 'negotiate with somebody: đàm phán với ai\nnegotiate a deal / a price / a contract' }
+};
 function addSampleWords() {
   const S = [
     ['resilient', '/rɪˈzɪliənt/', 'adjective', 'kiên cường, mau phục hồi (sau khó khăn)', 'Dùng cho người, cộng đồng, nền kinh tế, vật liệu.\nresilient to/against something', 'tough, strong, adaptable', 'fragile, vulnerable',
@@ -1369,7 +1385,7 @@ function addSampleWords() {
   ];
   S.forEach(([word, ipa, pos, meaning, notes, synonyms, antonyms, ex, tags], i) => {
     const w = blankWord();
-    Object.assign(w, { word, ipa, pos, meaning, notes, synonyms, antonyms, tags, examples: ex.map(([en, vi]) => ({ en, vi })), createdAt: Date.now() - i * 1000 });
+    Object.assign(w, { word, ipa, pos, meaning, notes, synonyms, antonyms, tags, examples: ex.map(([en, vi]) => ({ en, vi })), createdAt: Date.now() - i * 1000 }, SAMPLE_MORE[word] || {});
     Store.upsert(w, false);
   });
   Store.save();
@@ -1381,11 +1397,31 @@ function addSampleWords() {
    CỬA SỔ: THÊM / SỬA TỪ
    ========================================================= */
 let editing = null;
+/* ---- Liên kết giữa các từ đã lưu ---- */
+// Họ từ / kết hợp từ lưu mỗi dòng một mục, dạng “resilience (n): khả năng phục hồi” → lấy phần tiếng Anh ở đầu dòng
+const lineHead = l => String(l).split(/\s*(?:\(|:|=|–|—| - )/)[0].trim();
+const familyWords = text => String(text || '').split('\n').map(lineHead).filter(Boolean);
+// Các từ trong sổ có liên quan tới w: ghi trong “Từ liên quan”, đồng nghĩa, trái nghĩa, họ từ + các từ khác nhắc tới w
+function relatedSaved(w, src = w) {
+  const out = new Map();
+  const add = (x, why) => { if (x && x.id !== w.id) { const o = out.get(x.id) || { w: x, why: [] }; if (!o.why.includes(why)) o.why.push(why); out.set(x.id, o); } };
+  const groups = [['liên quan', splitList(src.related)], ['đồng nghĩa', splitList(src.synonyms)], ['trái nghĩa', splitList(src.antonyms)], ['họ từ', familyWords(src.family)]];
+  for (const [why, list] of groups) for (const t of list) add(Store.findByText(t, w.id), why);
+  const me = normAns(src.word || w.word);
+  if (me) for (const x of Store.words) {
+    if (x.id === w.id) continue;
+    if ([...splitList(x.related), ...splitList(x.synonyms), ...splitList(x.antonyms), ...familyWords(x.family)].some(t => normAns(t) === me)) add(x, 'nhắc tới từ này');
+  }
+  return [...out.values()];
+}
+const firstMeaning = w => String(w.meaning || '').split('\n').map(s => s.trim()).find(Boolean) || '';
+
 function openEditor(id, preset = '') {
   const w = id ? structuredClone(Store.byId(id)) : Object.assign(blankWord(), { word: preset });
   if (!w) return;
   editing = w;
   const dlg = $('#editor');
+  const others = Store.words.filter(x => x.id !== w.id).slice(0, 3000);
   dlg.innerHTML = `
   <form id="edForm" style="display:contents" autocomplete="off">
     <div class="dlg-head"><h2>${id ? 'Sửa từ vựng' : 'Thêm từ vựng mới'}</h2>
@@ -1399,29 +1435,56 @@ function openEditor(id, preset = '') {
           <button type="button" class="btn soft" id="edLookup">${icon('dict')}<span>Tra từ điển</span></button>
         </div>
         <div class="dup-warn" id="dupWarn"></div>
+        <span class="hint">Bấm <b>Tra từ điển</b> rồi <b>Điền tự động</b> để lấy phiên âm, nghĩa, ví dụ, kết hợp từ, họ từ… Mọi ô đều sửa được.</span>
       </div>
       <div id="dictPanel" class="dict-panel hidden"></div>
-      <div class="grid2">
+      <div class="grid3">
         <div class="field"><label for="fIpa">Phiên âm</label>
           <input id="fIpa" value="${esc(w.ipa)}" placeholder="/rɪˈzɪliənt/" spellcheck="false"></div>
         <div class="field"><label for="fPos">Từ loại</label>
           <select id="fPos">${POS.map(([v, l]) => `<option value="${v}" ${w.pos === v ? 'selected' : ''}>${l}</option>`).join('')}
           ${w.pos && !POS.some(p => p[0] === w.pos) ? `<option selected value="${esc(w.pos)}">${esc(w.pos)}</option>` : ''}</select></div>
+        <div class="field"><label for="fLevel">Cấp độ</label>
+          <select id="fLevel" title="Cấp độ theo khung CEFR"><option value="">— Chưa rõ —</option>${LEVELS.map(l => `<option value="${l}" ${w.level === l ? 'selected' : ''}>${l} · ${LEVEL_NOTE[l]}</option>`).join('')}</select></div>
       </div>
-      <div class="field"><label for="fMeaning">Nghĩa *</label>
-        <textarea id="fMeaning" rows="2" placeholder="Nghĩa tiếng Việt (mỗi nghĩa một dòng)">${esc(w.meaning)}</textarea></div>
-      <div class="field"><label for="fNotes">Ghi chú cách dùng</label>
-        <textarea id="fNotes" rows="2" placeholder="Giới từ đi kèm, ngữ cảnh, dạng từ khác, mẹo nhớ…">${esc(w.notes)}</textarea></div>
-      <div class="grid2">
-        <div class="field"><label for="fSyn">Từ đồng nghĩa</label>
-          <input id="fSyn" value="${esc(w.synonyms)}" placeholder="cách nhau bằng dấu phẩy"></div>
-        <div class="field"><label for="fAnt">Từ trái nghĩa</label>
-          <input id="fAnt" value="${esc(w.antonyms)}" placeholder="cách nhau bằng dấu phẩy"></div>
-      </div>
-      <div class="field"><label>Ví dụ</label>
+
+      <section class="ed-sec">
+        <h4 class="ed-h">${icon('image', 'sm')}Nghĩa &amp; hình ảnh <span class="req">*</span></h4>
+        <p class="hint">Mỗi ô một nghĩa (nghĩa hay dùng nhất để đầu). Bấm ô vuông bên trái để gắn <b>hình minh hoạ cho từng nghĩa</b> — hình dùng chung với thẻ <i>Học qua hình ảnh, video</i> và hiện khi ôn tập.</p>
+        <div class="mn-list" id="mnList"></div>
+        <div><button type="button" class="btn sm" id="addMn">${icon('plus', 'sm')}Thêm nghĩa</button></div>
+      </section>
+
+      <section class="ed-sec">
+        <h4 class="ed-h">${icon('book', 'sm')}Ví dụ</h4>
         <div class="ex-list" id="exList"></div>
         <div><button type="button" class="btn sm" id="addEx">${icon('plus', 'sm')}Thêm ví dụ</button></div>
-      </div>
+      </section>
+
+      <section class="ed-sec">
+        <h4 class="ed-h">${icon('pen', 'sm')}Cách dùng</h4>
+        <div class="field"><label for="fColloc">Kết hợp từ &amp; cụm từ thường gặp</label>
+          <textarea id="fColloc" rows="2" placeholder="Mỗi dòng một mục, vd:&#10;resilient to stress: chịu được áp lực&#10;remarkably resilient">${esc(w.colloc)}</textarea></div>
+        <div class="field"><label for="fFamily">Họ từ (các dạng khác của từ)</label>
+          <textarea id="fFamily" rows="2" placeholder="Mỗi dòng một từ, vd:&#10;resilience (n): khả năng phục hồi&#10;resiliently (adv)">${esc(w.family)}</textarea></div>
+        <div class="field"><label for="fNotes">Ghi chú &amp; mẹo nhớ</label>
+          <textarea id="fNotes" rows="2" placeholder="Ngữ pháp đi kèm, lỗi hay gặp, sắc thái trang trọng/thân mật, mẹo nhớ…">${esc(w.notes)}</textarea></div>
+      </section>
+
+      <section class="ed-sec">
+        <h4 class="ed-h">${icon('link', 'sm')}Từ liên quan</h4>
+        <div class="grid2">
+          <div class="field"><label for="fSyn">Từ đồng nghĩa</label>
+            <input id="fSyn" value="${esc(w.synonyms)}" placeholder="cách nhau bằng dấu phẩy"></div>
+          <div class="field"><label for="fAnt">Từ trái nghĩa</label>
+            <input id="fAnt" value="${esc(w.antonyms)}" placeholder="cách nhau bằng dấu phẩy"></div>
+        </div>
+        <div class="field"><label for="fRelated">Liên kết với từ đã lưu</label>
+          <input id="fRelated" value="${esc(w.related)}" placeholder="Gõ để chọn từ trong sổ, cách nhau bằng dấu phẩy" list="wordList" autocapitalize="off" spellcheck="false">
+          <datalist id="wordList">${others.map(x => `<option value="${esc(x.word)}">${esc(firstMeaning(x).slice(0, 60))}</option>`).join('')}</datalist>
+          <div class="rel-box" id="relBox"></div></div>
+      </section>
+
       <div class="field"><label for="fTags">Chủ đề / nhãn</label>
         <input id="fTags" value="${esc(w.tags)}" placeholder="vd: IELTS, công việc, du lịch" list="tagList">
         <datalist id="tagList">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
@@ -1434,6 +1497,11 @@ function openEditor(id, preset = '') {
       <button type="submit" class="btn primary">${icon('check', 'sm')}Lưu</button>
     </div>
   </form>`;
+  // Nghĩa: mỗi dòng một ô, kèm hình đã gắn cho nghĩa đó
+  const lines = w.meaning.split('\n').map(x => x.trim()).filter(Boolean);
+  const pics = w.pics || [];
+  lines.forEach((t, i) => addMeaningRow(t, pics.find(p => p.sense === t) || pics.find(p => p.i === i && !lines.includes(p.sense)) || null));
+  if (!lines.length) addMeaningRow();
   w.examples.forEach(e => addExampleRow(e.en, e.vi, e.gr));
   if (!w.examples.length) addExampleRow();
   const fWord = $('#fWord');
@@ -1443,20 +1511,104 @@ function openEditor(id, preset = '') {
     el.classList.toggle('show', !!d);
     el.innerHTML = d ? `⚠ Từ này đã có trong sổ: <a href="#" data-open-dup="${d.id}">mở từ đã lưu</a>` : '';
   };
-  fWord.addEventListener('input', checkDup);
+  fWord.addEventListener('input', () => { checkDup(); renderRelBox(); });
   fWord.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLookup(); } });
   $('#edSpeak').onclick = () => TTS.speak(fWord.value);
   $('#edLookup').onclick = doLookup;
+  $('#addMn').onclick = () => addMeaningRow('', null, true);
   $('#addEx').onclick = () => { addExampleRow(); $('#exList .ex-row:last-child .ex-en').focus(); };
+  for (const sel of ['#fRelated', '#fSyn', '#fAnt', '#fFamily']) $(sel).addEventListener('input', renderRelBox);
+  $('#relBox').onclick = e => {
+    const add = e.target.closest('[data-rel-add]'), del = e.target.closest('[data-rel-del]');
+    if (add) { const cur = splitList($('#fRelated').value); if (!cur.some(t => normAns(t) === normAns(add.dataset.relAdd))) $('#fRelated').value = [...cur, add.dataset.relAdd].join(', '); renderRelBox(); }
+    if (del) { $('#fRelated').value = splitList($('#fRelated').value).filter(t => t !== del.dataset.relDel).join(', '); renderRelBox(); }
+  };
   $('#edForm').onsubmit = e => { e.preventDefault(); saveEditor(); };
   $('#edDelete')?.addEventListener('click', () => { if (confirmDelete(w.id)) dlg.close(); });
   $('#dupWarn').addEventListener('click', e => {
     const a = e.target.closest('[data-open-dup]'); if (!a) return;
     e.preventDefault(); dlg.close(); openDetail(a.dataset.openDup);
   });
-  checkDup();
+  checkDup(); renderRelBox();
   dlg.showModal();
-  if (!id || preset) setTimeout(() => (preset ? $('#fMeaning') : fWord).focus(), 50);
+  $$('#editor textarea').forEach(autoGrow);
+  if (!id || preset) setTimeout(() => (preset ? $('#mnList .mn-text') : fWord).focus(), 50);
+}
+function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + 'px'; }
+// Ô “Từ liên quan”: từ có trong sổ thành thẻ liên kết; gợi ý các từ trong sổ trùng với đồng nghĩa / trái nghĩa / họ từ / đã nhắc tới từ này
+function renderRelBox() {
+  const box = $('#relBox'); if (!box) return;
+  const cur = { id: editing.id, word: $('#fWord').value, related: $('#fRelated').value, synonyms: $('#fSyn').value, antonyms: $('#fAnt').value, family: $('#fFamily').value };
+  const chosen = splitList(cur.related);
+  const chips = chosen.map(t => { const x = Store.findByText(t, cur.id);
+    return `<span class="rel-chip ${x ? 'in' : 'out'}" title="${x ? esc(firstMeaning(x)) : 'Chưa có trong sổ'}">${x ? icon('check', 'sm') : ''}${esc(t)}<button type="button" data-rel-del="${esc(t)}" aria-label="Bỏ ${esc(t)}">×</button></span>`; }).join('');
+  const sugg = relatedSaved(cur, cur).filter(o => !chosen.some(t => normAns(t) === normAns(o.w.word))).slice(0, 8);
+  box.innerHTML = (chips ? `<div>${chips}</div>` : '') +
+    (sugg.length ? `<div class="small muted rel-sugg">Gợi ý từ trong sổ: ${sugg.map(o => `<button type="button" class="syn" data-rel-add="${esc(o.w.word)}" title="${esc(o.why.join(', '))} · ${esc(firstMeaning(o.w))}">+ ${esc(o.w.word)}</button>`).join('')}</div>` : '');
+}
+/* ---- Ô nghĩa (kèm hình minh hoạ cho nghĩa đó) ---- */
+function addMeaningRow(text = '', pic = null, focus = false, after = null) {
+  const row = document.createElement('div');
+  row.className = 'mn-row';
+  row._pic = pic ? { ...pic } : null;
+  row.innerHTML = `
+    <button type="button" class="mn-pic" data-mn-pic title="Chọn hình minh hoạ cho nghĩa này"></button>
+    <span class="mn-no"></span>
+    <textarea class="mn-text" rows="1" placeholder="Nghĩa tiếng Việt, vd: (adj) kiên cường, mau phục hồi">${esc(text)}</textarea>
+    <div class="mn-acts">
+      <button type="button" class="icon-btn sm" data-mn-up title="Đưa lên trên" aria-label="Đưa nghĩa lên trên">↑</button>
+      <button type="button" class="icon-btn sm" data-mn-del title="Xoá nghĩa" aria-label="Xoá nghĩa">${icon('x')}</button>
+    </div>`;
+  const ta = row.querySelector('.mn-text');
+  ta.addEventListener('input', () => autoGrow(ta));
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); addMeaningRow('', null, true, row); }
+    if (e.key === 'Backspace' && !ta.value && $$('#mnList .mn-row').length > 1) { e.preventDefault(); const prev = row.previousElementSibling || row.nextElementSibling; row.remove(); numberMeanings(); prev?.querySelector('.mn-text').focus(); }
+  });
+  // Dán nhiều dòng → mỗi dòng một nghĩa
+  ta.addEventListener('paste', e => {
+    const t = e.clipboardData?.getData('text/plain') || '';
+    const parts = t.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    if (parts.length < 2) return;
+    e.preventDefault();
+    ta.value = (ta.value + parts[0]).trim(); autoGrow(ta);
+    let last = row; for (const x of parts.slice(1)) last = addMeaningRow(x, null, false, last);
+  });
+  row.querySelector('[data-mn-del]').onclick = () => {
+    if (row._pic && !confirm('Xoá nghĩa này cùng hình đã gắn?')) return;
+    if ($$('#mnList .mn-row').length > 1) row.remove(); else { ta.value = ''; row._pic = null; paintMeaningPic(row); }
+    numberMeanings();
+  };
+  row.querySelector('[data-mn-up]').onclick = () => { const p = row.previousElementSibling; if (p) { row.parentNode.insertBefore(row, p); numberMeanings(); } };
+  row.querySelector('[data-mn-pic]').onclick = () => {
+    const i = $$('#mnList .mn-row').indexOf(row);
+    const sense = ta.value.trim();
+    if (!sense) { toast('Hãy nhập nghĩa trước khi chọn hình'); ta.focus(); return; }
+    if (typeof visOpenPicker !== 'function') return;
+    visOpenPicker(i, { word: $('#fWord').value.trim() || 'từ mới', sense, cur: () => row._pic,
+      apply: p => { row._pic = p ? { ...p } : null; paintMeaningPic(row); } });
+  };
+  paintMeaningPic(row);
+  const list = $('#mnList');
+  if (after && after.parentNode === list) after.after(row); else list.appendChild(row);
+  numberMeanings();
+  if (focus) ta.focus();
+  if (text) requestAnimationFrame(() => autoGrow(ta));
+  return row;
+}
+function paintMeaningPic(row) {
+  const b = row.querySelector('.mn-pic'), p = row._pic;
+  b.classList.toggle('has', !!p);
+  b.innerHTML = p ? `<img src="${esc(p.thumb || p.url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `${icon('image')}<span>Hình</span>`;
+  b.title = p ? 'Đổi / bỏ hình của nghĩa này' + (p.src ? ` (nguồn: ${p.src})` : '') : 'Chọn hình minh hoạ cho nghĩa này';
+}
+function numberMeanings() { $$('#mnList .mn-row').forEach((r, i) => { r.querySelector('.mn-no').textContent = i + 1; }); }
+const editorMeanings = () => $$('#mnList .mn-text').map(t => t.value.trim()).filter(Boolean);
+// Thêm một nghĩa (từ bảng tra từ điển): điền vào ô trống cuối cùng nếu có
+function putMeaning(text) {
+  if (editorMeanings().some(t => normAns(t) === normAns(text))) return;
+  const empty = $$('#mnList .mn-row').find(r => !r.querySelector('.mn-text').value.trim());
+  if (empty) { const ta = empty.querySelector('.mn-text'); ta.value = text; autoGrow(ta); } else addMeaningRow(text);
 }
 
 function addExampleRow(en = '', vi = '', gr = '') {
@@ -1544,7 +1696,7 @@ function renderDict(panel, v, word, aiLine = '') {
     return r.url ? `<a class="dsrc ${r.found ? 'ok' : 'no'}" href="${esc(r.url)}" target="_blank" rel="noopener" ${t}>${DICT_SRC[r.src].name}</a>` : `<span class="dsrc ${r.found ? 'ok' : 'no'}" ${t}>${DICT_SRC[r.src].name}${r.model ? ` <span class="small muted">(${esc(r.model.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2'))})</span>` : ''}</span>`; }).join('');
   panel.innerHTML = `
     <div class="row">
-      <h4>${esc(v.word)}</h4>${v.ipa ? `<span class="muted">${esc(v.ipa)}</span>` : ''}
+      <h4>${esc(v.word)}</h4>${v.ipa ? `<span class="muted">${esc(v.ipa)}</span>` : ''}${levelTag(v.level)}
       ${speakBtn(v.word)}${v.audio ? `<button type="button" class="icon-btn speak" id="dAudio" title="Nghe bản ghi âm người bản xứ">${icon('headphones')}</button>` : ''}
       <span class="spacer"></span>
       <button type="button" class="btn sm primary" id="dFill">${icon('sparkle', 'sm')}Điền tự động</button>
@@ -1553,7 +1705,7 @@ function renderDict(panel, v, word, aiLine = '') {
     <div class="dict-srcs" style="margin-top:6px"><span class="small muted">Tổng hợp từ:</span>${srcLine}</div>
     ${aiLine ? `<div class="small dict-ai" style="margin-top:4px">${aiLine}</div>` : ''}
     ${nSrc > 1 ? `<div class="small muted" style="margin-top:4px">Đóng góp: ${v.order.map(s => `${DICT_SRC[s].name} <b>${contrib[s]}</b> mục`).join(' · ')}${v.ipaSrcs?.length ? ` · phiên âm theo ${v.ipaSrcs.map(s => DICT_SRC[s].name).join(', ')}` : ''}</div>` : ''}
-    <div class="small muted" style="margin-top:2px">Nghĩa được nhiều nguồn cùng nêu xếp trước; các mục còn lại xếp xen kẽ giữa các nguồn. Bấm <b>+ Nghĩa</b> / <b>+ Ví dụ</b> để chèn vào ô tương ứng.</div>
+    <div class="small muted" style="margin-top:2px">Nghĩa được nhiều nguồn cùng nêu xếp trước; các mục còn lại xếp xen kẽ giữa các nguồn. Bấm <b>+ Nghĩa</b> / <b>+ Ví dụ</b> / <b>+ Kết hợp</b>… để chèn vào ô tương ứng, hoặc <b>Điền tự động</b> để điền các ô còn trống.</div>
     ${senses.length ? '' : v.summary ? `<div class="dict-meaning">${esc(v.summary)}</div>` : ''}
     ${senses.map(s => `<div class="dict-meaning"><span class="pos vd">${esc(s.posVi)}</span>
       ${s.items.map(m => `<div class="dict-def"><div class="txt"><b>${esc(m.main)}</b>${m.alt ? `<span class="muted">; ${esc(m.alt)}</span>` : ''} ${badge(m)}
@@ -1567,10 +1719,13 @@ function renderDict(panel, v, word, aiLine = '') {
         <div class="btns"><button type="button" class="mini" data-dd="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
     ${v.phrases.length ? `<div class="dict-meaning"><span class="pos vd">Cụm từ &amp; thành ngữ</span>
       ${v.phrases.slice(0, 6).map((p, i) => `<div class="dict-def"><div class="txt"><b>${esc(p.text)}</b>${p.label ? ` <span class="pos">${esc(p.label)}</span>` : ''} ${tag(p.src)}<div class="expl">${esc(p.mean)}</div></div>
-        <div class="btns"><button type="button" class="mini" data-dp="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
+        <div class="btns"><button type="button" class="mini" data-dp="${i}">+ Kết hợp</button></div></div>`).join('')}</div>` : ''}
     ${v.colloc.length ? `<div class="dict-meaning"><span class="pos vd">Kết hợp từ thường gặp</span>
       ${v.colloc.map((c, i) => `<div class="dict-def"><div class="txt"><b>${esc(c.label)}</b> ${esc(c.words)} ${tag(c.src)}${c.ex ? `<div class="ex">“${esc(c.ex)}”</div>` : ''}</div>
-        <div class="btns"><button type="button" class="mini" data-dc="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
+        <div class="btns"><button type="button" class="mini" data-dc="${i}">+ Kết hợp</button></div></div>`).join('')}</div>` : ''}
+    ${v.family.length ? `<div class="dict-meaning"><span class="pos vd">Họ từ</span>
+      ${v.family.map((f, i) => `<div class="dict-def"><div class="txt"><b>${esc(f.word)}</b>${f.pos ? ` <span class="pos">${esc(POS_SHORT[f.pos] || f.pos)}</span>` : ''} ${esc(f.vi)} ${tag(f.src)}${Store.findByText(f.word) ? ' <span class="small" style="color:var(--success)">✓ có trong sổ</span>' : ''}</div>
+        <div class="btns"><button type="button" class="mini" data-df="${i}">+ Họ từ</button></div></div>`).join('')}</div>` : ''}
     ${v.notes.length ? `<div class="dict-meaning"><span class="pos vd">Lưu ý sử dụng</span>
       ${v.notes.map((n, i) => `<div class="dict-def"><div class="txt">${esc(n.text)} ${tag(n.src)}</div><div class="btns"><button type="button" class="mini" data-dn="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
     ${v.synonyms.length ? `<div style="margin-top:10px"><b class="small">Đồng nghĩa:</b> ${v.synonyms.map(s => `<button type="button" class="syn" data-dsyn="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
@@ -1581,29 +1736,36 @@ function renderDict(panel, v, word, aiLine = '') {
   $('#dAudio')?.addEventListener('click', () => new Audio(v.audio).play().catch(() => toast('Không phát được âm thanh', 'error')));
   const addList = (sel, val) => { const cur = splitList($(sel).value); if (!cur.includes(val)) $(sel).value = [...cur, val].join(', '); };
   const hasEx = () => $$('#exList .ex-en').some(t => t.value.trim());
-  const collocLine = c => `${c.label}: ${c.words}`;
+  const collocLine = c => c.words ? `${c.label}: ${c.words}` : c.label + (c.ex ? ` – ${c.ex}` : '');
+  const phraseLine = p => `${p.text}${p.label ? ` (${p.label})` : ''}: ${p.mean}`;
+  const familyLine = f => `${f.word}${f.pos ? ` (${POS_SHORT[f.pos] || f.pos})` : ''}${f.vi ? ': ' + f.vi : ''}`;
+  const grow = sel => autoGrow($(sel));
   panel.onclick = e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset;
-    if (d.dm) appendLine($('#fMeaning'), meaningLine(getM(d.dm), multiPos));
+    if (d.dm) putMeaning(meaningLine(getM(d.dm), multiPos));
     else if (d.de) { const [si, mi, ei] = d.de.split('.'); const ex = getM(si + '.' + mi).examples[+ei]; addExampleRow(ex.en, ex.vi); cleanEmptyExamples(); }
-    else if (d.dp) { const p = v.phrases[+d.dp]; appendLine($('#fNotes'), `${p.text}${p.label ? ` (${p.label})` : ''}: ${p.mean}`); }
-    else if (d.dn) appendLine($('#fNotes'), v.notes[+d.dn].text);
-    else if (d.dd) appendLine($('#fNotes'), v.defsEn[+d.dd].def);
-    else if (d.dc) appendLine($('#fNotes'), collocLine(v.colloc[+d.dc]));
-    else if (d.dsyn) addList('#fSyn', d.dsyn);
-    else if (d.dant) addList('#fAnt', d.dant);
+    else if (d.dp) { appendLine($('#fColloc'), phraseLine(v.phrases[+d.dp])); grow('#fColloc'); }
+    else if (d.dn) { appendLine($('#fNotes'), v.notes[+d.dn].text); grow('#fNotes'); }
+    else if (d.dd) { appendLine($('#fNotes'), v.defsEn[+d.dd].def); grow('#fNotes'); }
+    else if (d.dc) { appendLine($('#fColloc'), collocLine(v.colloc[+d.dc])); grow('#fColloc'); }
+    else if (d.df) { appendLine($('#fFamily'), familyLine(v.family[+d.df])); grow('#fFamily'); renderRelBox(); }
+    else if (d.dsyn) { addList('#fSyn', d.dsyn); renderRelBox(); }
+    else if (d.dant) { addList('#fAnt', d.dant); renderRelBox(); }
     else return;
     b.disabled = true;
   };
   $('#dFill').onclick = () => {
     if (!$('#fIpa').value.trim() && v.ipa) $('#fIpa').value = v.ipa;
     if (!$('#fPos').value && senses[0]?.pos && POS.some(x => x[0] === senses[0].pos)) $('#fPos').value = senses[0].pos;
+    if (!$('#fLevel').value && v.level) $('#fLevel').value = v.level;
     // Nghĩa: lấy các nghĩa được nhiều nguồn xác nhận nhất (tối đa 5), giữ thứ tự từ loại
     const best = senses.flatMap(s => s.items.slice(0, 3)).sort((a, b) => b.srcs.size - a.srcs.size || a.key - b.key).slice(0, 5);
     const picked = flat.filter(m => best.includes(m));
-    if (!$('#fMeaning').value.trim()) $('#fMeaning').value = picked.map(m => meaningLine(m, multiPos)).join('\n') || v.summary;
-    if (!$('#fNotes').value.trim()) $('#fNotes').value = [...v.notes.slice(0, 2).map(n => n.text), ...v.phrases.slice(0, 3).map(p => `${p.text}: ${p.mean}`), ...v.colloc.slice(0, 2).map(collocLine)].join('\n');
+    if (!editorMeanings().length) (picked.length ? picked.map(m => meaningLine(m, multiPos)) : [v.summary].filter(Boolean)).forEach(putMeaning);
+    if (!$('#fColloc').value.trim()) $('#fColloc').value = [...v.colloc.slice(0, 3).map(collocLine), ...v.phrases.slice(0, 3).map(phraseLine)].join('\n');
+    if (!$('#fFamily').value.trim()) $('#fFamily').value = v.family.slice(0, 5).map(familyLine).join('\n');
+    if (!$('#fNotes').value.trim()) $('#fNotes').value = v.notes.slice(0, 3).map(n => n.text).join('\n');
     if (!$('#fSyn').value.trim() && v.synonyms.length) $('#fSyn').value = v.synonyms.slice(0, 6).join(', ');
     if (!$('#fAnt').value.trim() && v.antonyms.length) $('#fAnt').value = v.antonyms.slice(0, 4).join(', ');
     if (!hasEx()) {
@@ -1613,7 +1775,8 @@ function renderDict(panel, v, word, aiLine = '') {
       for (const e of exs) if (two.length < 2 && !two.includes(e)) two.push(e);
       two.forEach(ex => addExampleRow(ex.en, ex.vi)); cleanEmptyExamples();
     }
-    toast(`Đã điền thông tin tổng hợp từ ${nSrc} nguồn. Hãy kiểm tra lại!`, 'success');
+    ['#fColloc', '#fFamily', '#fNotes'].forEach(grow); renderRelBox();
+    toast(`Đã điền thông tin tổng hợp từ ${nSrc} nguồn. Hãy kiểm tra lại, rồi gắn hình cho từng nghĩa nếu muốn!`, 'success');
   };
 }
 async function renderEnDict(panel, word, note = '') {
@@ -1642,7 +1805,7 @@ async function renderEnDict(panel, word, note = '') {
   $('#dClose').onclick = () => panel.classList.add('hidden');
   panel.onclick = e => {
     const m = e.target.closest('[data-dm]'), x = e.target.closest('[data-de]'), s = e.target.closest('[data-dsyn]');
-    if (m) { appendLine($('#fMeaning'), get(m.dataset.dm).def); m.disabled = true; }
+    if (m) { putMeaning(get(m.dataset.dm).def); m.disabled = true; }
     if (x) { addExampleRow(get(x.dataset.de).ex); x.disabled = true; cleanEmptyExamples(); }
     if (s) { const cur = splitList($('#fSyn').value); if (!cur.includes(s.dataset.dsyn)) $('#fSyn').value = [...cur, s.dataset.dsyn].join(', '); s.disabled = true; }
   };
@@ -1656,9 +1819,10 @@ async function renderEnDict(panel, word, note = '') {
       meanings.flatMap(m => m.defs.filter(x => x.ex).map(x => x.ex)).slice(0, 2).forEach(ex => addExampleRow(ex)); cleanEmptyExamples();
     }
     toast('Đã điền thông tin từ từ điển. Hãy bổ sung nghĩa tiếng Việt!');
-    if (!$('#fMeaning').value.trim()) $('#fMeaning').focus();
+    if (!editorMeanings().length) $('#mnList .mn-text')?.focus();
   };
 }
+const cleanLines = t => String(t || '').split('\n').map(x => x.trim()).filter(Boolean).join('\n');
 function appendLine(el, text) { el.value = el.value.trim() ? el.value.trim() + '\n' + text : text; }
 function cleanEmptyExamples() { $$('#exList .ex-row').forEach(r => { if (!r.querySelector('.ex-en').value.trim() && !r.querySelector('.ex-vi').value.trim() && !r.querySelector('.ex-gr').value.trim() && $$('#exList .ex-row').length > 1) r.remove(); }); }
 
@@ -1666,14 +1830,19 @@ function saveEditor() {
   const w = editing;
   const word = $('#fWord').value.trim().replace(/\s+/g, ' ');
   if (!word) { $('#fWord').focus(); return; }
-  const meaning = $('#fMeaning').value.trim();
-  if (!meaning) { toast('Hãy nhập nghĩa của từ'); $('#fMeaning').focus(); return; }
+  const rows = $$('#mnList .mn-row').map(r => ({ text: r.querySelector('.mn-text').value.trim().replace(/\s*\n\s*/g, ' '), pic: r._pic })).filter(r => r.text);
+  const meaning = rows.map(r => r.text).join('\n');
+  if (!meaning) { toast('Hãy nhập nghĩa của từ'); $('#mnList .mn-text')?.focus(); return; }
   const dup = Store.findByText(word, w.id);
   if (dup && !confirm(`“${word}” đã có trong sổ. Vẫn lưu thành một mục riêng?`)) return;
   Object.assign(w, {
     word, meaning,
-    ipa: $('#fIpa').value.trim(), pos: $('#fPos').value, notes: $('#fNotes').value.trim(),
+    ipa: $('#fIpa').value.trim(), pos: $('#fPos').value, level: $('#fLevel').value, notes: $('#fNotes').value.trim(),
+    colloc: cleanLines($('#fColloc').value), family: cleanLines($('#fFamily').value),
     synonyms: splitList($('#fSyn').value).join(', '), antonyms: splitList($('#fAnt').value).join(', '),
+    related: [...new Map(splitList($('#fRelated').value).filter(t => normAns(t) !== normAns(word)).map(t => [normAns(t), t])).values()].join(', '),
+    // hình gắn theo nội dung nghĩa (và vị trí), dùng chung với “Học qua hình ảnh”
+    pics: rows.map((r, i) => r.pic && { sense: r.text, i, url: r.pic.url, thumb: r.pic.thumb || '', title: r.pic.title || '', by: r.pic.by || '', lic: r.pic.lic || '', link: r.pic.link || '', src: r.pic.src || '' }).filter(Boolean),
     tags: splitList($('#fTags').value).join(', '),
     examples: $$('#exList .ex-row').map(r => ({ en: r.querySelector('.ex-en').value.trim(), vi: r.querySelector('.ex-vi').value.trim(), gr: r.querySelector('.ex-gr').value.trim() })).filter(e => e.en)
   });
@@ -1722,16 +1891,19 @@ function openDetail(id) {
       <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
         <div style="flex:1;min-width:0">
           <h3 class="det-word">${esc(w.word)}</h3>
-          <div class="det-sub">${w.ipa ? `<span>${esc(w.ipa)}</span>` : ''}${posTag(w.pos)}</div>
+          <div class="det-sub">${w.ipa ? `<span>${esc(w.ipa)}</span>` : ''}${posTag(w.pos)}${levelTag(w.level)}</div>
         </div>
         ${speakBtn(w.word, 'lg')}${slowBtn(w.word)}
       </div>
       ${recControls('w:' + w.id, w.word)}
-      <div class="det-sec"><h5>Nghĩa</h5><div class="det-meaning">${esc(w.meaning)}</div></div>
-      ${w.notes ? `<div class="det-sec"><h5>Ghi chú cách dùng</h5><div class="det-notes">${esc(w.notes)}</div></div>` : ''}
-      ${w.synonyms ? `<div class="det-sec"><h5>Đồng nghĩa</h5>${splitList(w.synonyms).map(s => `<span class="syn" data-speak="${esc(s)}">${icon('vol', 'sm')}${esc(s)}</span>`).join('')}</div>` : ''}
-      ${w.antonyms ? `<div class="det-sec"><h5>Trái nghĩa</h5>${splitList(w.antonyms).map(s => `<span class="syn" data-speak="${esc(s)}">${icon('vol', 'sm')}${esc(s)}</span>`).join('')}</div>` : ''}
+      <div class="det-sec"><h5>Nghĩa</h5>${detMeanings(w)}</div>
       ${w.examples.length ? `<div class="det-sec"><h5>Ví dụ</h5>${w.examples.map((e, i) => exampleItem(e, `e:${w.id}:${i}`)).join('')}</div>` : ''}
+      ${w.colloc ? `<div class="det-sec"><h5>Kết hợp từ &amp; cụm từ</h5>${detLines(w.colloc, w.id)}</div>` : ''}
+      ${w.family ? `<div class="det-sec"><h5>Họ từ</h5>${detLines(w.family, w.id)}</div>` : ''}
+      ${w.notes ? `<div class="det-sec"><h5>Ghi chú &amp; mẹo nhớ</h5><div class="det-notes">${esc(w.notes)}</div></div>` : ''}
+      ${w.synonyms ? `<div class="det-sec"><h5>Đồng nghĩa</h5>${splitList(w.synonyms).map(s => synChip(s, w.id)).join('')}</div>` : ''}
+      ${w.antonyms ? `<div class="det-sec"><h5>Trái nghĩa</h5>${splitList(w.antonyms).map(s => synChip(s, w.id)).join('')}</div>` : ''}
+      ${detRelated(w)}
       ${w.tags ? `<div class="det-sec"><h5>Chủ đề</h5>${splitList(w.tags).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
       <div class="det-sec"><h5>Tiến độ học</h5>
         <div class="stat-grid">
@@ -1752,6 +1924,10 @@ function openDetail(id) {
       <button type="button" class="btn" data-d="write">${icon('pen', 'sm')}Luyện viết</button>
       <button type="button" class="btn primary" data-d="edit">${icon('pen', 'sm')}Sửa</button>
     </div>`;
+  dlg.querySelector('.dlg-body').addEventListener('click', e => {
+    const a = e.target.closest('[data-add-word]'); if (!a) return;
+    dlg.close(); openEditor(null, a.dataset.addWord);
+  });
   dlg.querySelector('.dlg-foot').onclick = e => {
     const b = e.target.closest('[data-d]'); if (!b) return;
     const act = b.dataset.d;
@@ -1767,6 +1943,34 @@ function openDetail(id) {
   };
   if (!dlg.open) dlg.showModal();
   if (Store.settings.autoSpeak) TTS.speak(w.word);
+}
+// Nghĩa kèm hình minh hoạ của từng nghĩa
+function detMeanings(w) {
+  const lines = w.meaning.split('\n').map(x => x.trim()).filter(Boolean), pics = w.pics || [];
+  if (!pics.length && lines.length < 2) return `<div class="det-meaning">${esc(w.meaning)}</div>`;
+  return `<ol class="det-mn">${lines.map((t, i) => { const p = pics.find(x => x.sense === t) || pics.find(x => x.i === i && !lines.includes(x.sense));
+    const href = p && (p.link || (/^https:/.test(p.url) ? p.url : ''));
+    const img = p ? `<img src="${esc(p.thumb || p.url)}" alt="${esc(t)}" loading="lazy" referrerpolicy="no-referrer">` : '', tip = p ? esc([p.title, p.by, p.lic, p.src].filter(Boolean).join(' · ')) : '';
+    return `<li>${p ? (href ? `<a class="det-pic" href="${esc(href)}" target="_blank" rel="noopener" title="${tip}">${img}</a>` : `<span class="det-pic" title="${tip}">${img}</span>`) : ''}<span>${esc(t)}</span></li>`; }).join('')}</ol>`;
+}
+// Thẻ từ: bấm để nghe; nếu từ đã có trong sổ thì có nút mở từ đó
+function synChip(t, selfId) {
+  const x = Store.findByText(t, selfId);
+  return `<span class="syn ${x ? 'in-book' : ''}"><span class="syn-t" data-speak="${esc(t)}">${icon('vol', 'sm')}${esc(t)}</span>${x ? `<button type="button" class="rel-open" data-open="${x.id}" title="Mở “${esc(x.word)}” trong sổ" aria-label="Mở ${esc(x.word)}">${icon('book', 'sm')}</button>` : ''}</span>`;
+}
+// Mỗi dòng: phần tiếng Anh đầu dòng đọc được, phần sau là nghĩa / ví dụ
+function detLines(text, selfId) {
+  return `<ul class="det-lines">${String(text).split('\n').filter(l => l.trim()).map(l => { const h = lineHead(l), x = h && Store.findByText(h, selfId);
+    return `<li>${h ? speakBtn(h, '', 'Nghe') : ''}<span><b>${esc(h)}</b>${esc(l.trim().slice(h.length))}</span>${x ? `<button type="button" class="mini" data-open="${x.id}" title="Có trong sổ">Mở</button>` : ''}</li>`; }).join('')}</ul>`;
+}
+function detRelated(w) {
+  const rel = relatedSaved(w);
+  const missing = splitList(w.related).filter(t => !Store.findByText(t, w.id));
+  if (!rel.length && !missing.length) return '';
+  return `<div class="det-sec"><h5>Từ liên quan trong sổ</h5><div class="rel-list">
+    ${rel.map(o => `<button type="button" class="rel-card" data-open="${o.w.id}"><b>${esc(o.w.word)}</b>${posTag(o.w.pos)}<span class="muted small">${esc(firstMeaning(o.w))}</span><span class="rel-why">${esc(o.why.join(' · '))}</span></button>`).join('')}
+    ${missing.map(t => `<button type="button" class="rel-card out" data-add-word="${esc(t)}" title="Chưa có trong sổ – bấm để thêm"><b>${esc(t)}</b><span class="muted small">chưa có trong sổ</span><span class="rel-why">${icon('plus', 'sm')}Thêm vào sổ</span></button>`).join('')}
+  </div></div>`;
 }
 const exampleItem = (e, key) => `<div class="ex-item">${speakBtn(e.en, '', 'Nghe câu ví dụ')}<div style="flex:1;min-width:0"><div class="en">${esc(e.en)}</div>${e.vi ? `<div class="vi">${esc(e.vi)}</div>` : ''}${e.gr ? `<div class="gr"><b>${icon('book', 'sm')}Ngữ pháp</b><div>${esc(e.gr).replace(/\n/g, '<br>')}</div></div>` : ''}${key ? recControls(key, e.en) : ''}</div></div>`;
 
@@ -2094,16 +2298,20 @@ function renderSession() {
 
 function wordFace(w, big = true) {
   return `<div class="${big ? 'fw' : 'fw" style="font-size:28px'}">${esc(w.word)}</div>
-    <div class="row" style="justify-content:center;gap:6px">${w.ipa ? `<span class="muted">${esc(w.ipa)}</span>` : ''}${posTag(w.pos)}${speakBtn(w.word)}${slowBtn(w.word)}</div>`;
+    <div class="row" style="justify-content:center;gap:6px">${w.ipa ? `<span class="muted">${esc(w.ipa)}</span>` : ''}${posTag(w.pos)}${levelTag(w.level)}${speakBtn(w.word)}${slowBtn(w.word)}</div>`;
 }
 function flashHTML(w) {
   const dir = curDir();
-  const front = dir === 'en-vi' ? wordFace(w) : `<div class="qlabel muted small">Từ tiếng Anh nào có nghĩa là…</div><div class="fm">${esc(w.meaning)}</div>${posTag(w.pos)}`;
-  const back = dir === 'en-vi'
-    ? `<div class="fm" style="margin-top:0">${esc(w.meaning)}</div>`
-    : wordFace(w, false);
+  const hasPic = (w.pics || []).length > 0;
+  // Nghĩa có hình minh hoạ thì hiện kèm hình (gợi nhớ tốt hơn)
+  const mean = hasPic ? `<div class="fm fm-pics">${detMeanings(w)}</div>` : `<div class="fm">${esc(w.meaning)}</div>`;
+  const front = dir === 'en-vi' ? wordFace(w) : `<div class="qlabel muted small">Từ tiếng Anh nào có nghĩa là…</div>${mean}${posTag(w.pos)}`;
+  const back = dir === 'en-vi' ? mean.replace('class="fm', 'style="margin-top:0" class="fm') : wordFace(w, false);
+  const lines = (t, n) => String(t || '').split('\n').filter(l => l.trim()).slice(0, n).map(esc).join('<br>');
   const extra = `<div style="margin-top:10px">${recControls('w:' + w.id, w.word)}</div>${w.notes ? `<div class="det-notes" style="text-align:left;margin-top:12px">${esc(w.notes)}</div>` : ''}
     ${w.examples.slice(0, 2).map((e, i) => exampleItem(e, `e:${w.id}:${i}`)).join('')}
+    ${w.colloc ? `<div class="small fl-more"><b>Kết hợp:</b> ${lines(w.colloc, 3)}</div>` : ''}
+    ${w.family ? `<div class="small fl-more"><b>Họ từ:</b> ${lines(w.family, 4)}</div>` : ''}
     ${w.synonyms ? `<div class="small muted" style="margin-top:8px">≈ ${esc(w.synonyms)}</div>` : ''}`;
   return `<div class="card flash" id="flashCard">
       ${front}
@@ -2704,14 +2912,15 @@ function loadXLSX() {
   });
 }
 const XL_COLS = [
-  ['word', 'Từ vựng (*)', 22], ['ipa', 'Phiên âm', 18], ['pos', 'Từ loại', 10], ['meaning', 'Nghĩa (*)', 30],
-  ['notes', 'Ghi chú cách dùng', 30], ['synonyms', 'Từ đồng nghĩa', 22], ['antonyms', 'Từ trái nghĩa', 18],
+  ['word', 'Từ vựng (*)', 22], ['ipa', 'Phiên âm', 18], ['pos', 'Từ loại', 10], ['level', 'Cấp độ', 8], ['meaning', 'Nghĩa (*)', 30],
+  ['colloc', 'Kết hợp từ & cụm từ', 30], ['family', 'Họ từ', 26], ['notes', 'Ghi chú & mẹo nhớ', 30],
+  ['synonyms', 'Từ đồng nghĩa', 22], ['antonyms', 'Từ trái nghĩa', 18], ['related', 'Từ liên quan', 20],
   ['ex1', 'Ví dụ 1', 40], ['vi1', 'Dịch ví dụ 1', 36], ['gr1', 'Ngữ pháp ví dụ 1', 40],
   ['ex2', 'Ví dụ 2', 40], ['vi2', 'Dịch ví dụ 2', 36], ['gr2', 'Ngữ pháp ví dụ 2', 40],
   ['ex3', 'Ví dụ 3', 40], ['vi3', 'Dịch ví dụ 3', 36], ['gr3', 'Ngữ pháp ví dụ 3', 40], ['tags', 'Chủ đề', 16], ['starred', 'Đánh dấu (x)', 11]
 ];
 const XL_STATS = [['Trạng thái', 11], ['Số lần học', 10], ['Tỉ lệ đúng (%)', 12], ['Ngày thêm', 12]];
-const xlRow = w => [w.word, w.ipa, POS_SHORT[w.pos] || w.pos, w.meaning, w.notes, w.synonyms, w.antonyms,
+const xlRow = w => [w.word, w.ipa, POS_SHORT[w.pos] || w.pos, w.level, w.meaning, w.colloc, w.family, w.notes, w.synonyms, w.antonyms, w.related,
   w.examples[0]?.en || '', w.examples[0]?.vi || '', w.examples[0]?.gr || '', w.examples[1]?.en || '', w.examples[1]?.vi || '', w.examples[1]?.gr || '',
   w.examples.slice(2).map(e => e.en).join(' | '), w.examples.slice(2).map(e => e.vi).join(' | ').replace(/^[\s|]+$/, ''), w.examples.slice(2).map(e => e.gr || '').join(' | ').replace(/^[\s|]+$/, ''),
   w.tags, w.starred ? 'x' : ''];
@@ -2721,7 +2930,9 @@ function xlGuideSheet(X) {
     ['1. Điền mỗi từ vựng trên một dòng ở trang "Từ vựng". Không đổi tên các cột ở dòng tiêu đề.'],
     ['2. Bắt buộc: cột "Từ vựng" và "Nghĩa". Các cột khác có thể để trống.'],
     ['3. Từ loại: n, v, adj, adv, pron, prep, conj, interj, phr v, idiom, phrase (hoặc ghi tiếng Việt: danh từ, động từ, tính từ…).'],
-    ['4. Đồng nghĩa / trái nghĩa / chủ đề: nhiều mục cách nhau bằng dấu phẩy.'],
+    ['4. Đồng nghĩa / trái nghĩa / từ liên quan / chủ đề: nhiều mục cách nhau bằng dấu phẩy. "Từ liên quan" là các từ khác trong sổ mà bạn muốn liên kết với từ này.'],
+    ['   Nghĩa, Kết hợp từ & cụm từ, Họ từ: mỗi mục một dòng trong ô (Alt+Enter để xuống dòng), vd "resilience (n): khả năng phục hồi". Cấp độ: A1, A2, B1, B2, C1 hoặc C2.'],
+    ['   Hình minh hoạ cho từng nghĩa không nằm trong Excel: hãy gắn hình trong ứng dụng (Sửa từ → Nghĩa & hình ảnh).'],
     ['5. Có tối đa 3 câu ví dụ mỗi từ. Mỗi câu có thể kèm bản dịch và phân tích ngữ pháp (không bắt buộc).'],
     ['6. Cột "Đánh dấu": gõ x để đánh dấu sao cho từ đó.'],
     ['7. Lưu file rồi vào ứng dụng: Cài đặt → Dữ liệu → Nhập từ Excel → Chọn file.'],
@@ -2745,10 +2956,11 @@ async function exportTemplate() {
   try {
     const X = await loadXLSX();
     const rows = [
-      ['resilient', '/rɪˈzɪliənt/', 'adj', 'kiên cường, mau phục hồi', 'resilient to/against something', 'tough, adaptable', 'fragile',
+      ['resilient', '/rɪˈzɪliənt/', 'adj', 'B2', 'kiên cường\nmau phục hồi (vật liệu, nền kinh tế)', 'resilient to/against something\nremarkably resilient', 'resilience (n): khả năng phục hồi\nresiliently (adv)',
+        'Hay dùng trong bài viết IELTS.', 'tough, adaptable', 'fragile', 'tough',
         'Children are often more resilient than adults.', 'Trẻ em thường kiên cường hơn người lớn.', 'Tính từ làm vị ngữ sau "are"; so sánh hơn của tính từ dài: more + adj + than.',
         'The economy proved resilient.', 'Nền kinh tế tỏ ra vững vàng.', 'Tính từ đứng sau liên động từ "prove" (prove + adj = tỏ ra…).', '', '', '', 'IELTS, tính cách', 'x'],
-      ['take something for granted', '', 'idiom', 'coi là điều hiển nhiên', '', '', 'appreciate',
+      ['take something for granted', '', 'idiom', 'B2', 'coi là điều hiển nhiên', '', '', '', '', 'appreciate', '',
         'We often take our health for granted.', 'Chúng ta thường coi sức khỏe là điều hiển nhiên.', 'Cấu trúc take + tân ngữ + for granted; hiện tại đơn, trạng từ tần suất "often" đứng trước động từ thường.',
         '', '', '', '', '', '', 'thành ngữ', '']
     ];
@@ -2780,7 +2992,8 @@ async function importExcel(file) {
   const rows = X.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', raw: false });
   const norm = h => String(h || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
   const alias = { 'từ': 'word', 'tu vung': 'word', 'word': 'word', 'nghia': 'meaning', 'nghĩa': 'meaning', 'meaning': 'meaning', 'ipa': 'ipa', 'pos': 'pos',
-    'notes': 'notes', 'ghi chú': 'notes', 'synonyms': 'synonyms', 'antonyms': 'antonyms', 'tags': 'tags', 'examples': 'examples' };
+    'notes': 'notes', 'ghi chú': 'notes', 'ghi chú cách dùng': 'notes', 'level': 'level', 'cefr': 'level', 'colloc': 'colloc', 'kết hợp từ': 'colloc',
+    'family': 'family', 'related': 'related', 'synonyms': 'synonyms', 'antonyms': 'antonyms', 'tags': 'tags', 'examples': 'examples' };
   let hi = rows.findIndex(r => r.some(c => ['từ vựng', 'word', 'từ'].includes(norm(c))));
   if (hi < 0) throw new Error('Không tìm thấy dòng tiêu đề có cột "Từ vựng". Hãy dùng file mẫu.');
   const idx = {};
@@ -2803,8 +3016,10 @@ async function importExcel(file) {
       ens.forEach((en, i) => { if (en) exs.push({ en, vi: vis[i] || '', gr: grs[i] || '' }); });
     }
     if (!exs.length && g('examples')) g('examples').split('|').forEach(x => { const [en, vi = '', gr = ''] = x.split('::'); if (en.trim()) exs.push({ en: en.trim(), vi: vi.trim(), gr: gr.trim() }); });
-    const fields = { ipa: g('ipa'), pos: parsePos(g('pos')), meaning: g('meaning'), notes: g('notes'),
-      synonyms: splitList(g('synonyms')).join(', '), antonyms: splitList(g('antonyms')).join(', '), tags: splitList(g('tags')).join(', ') };
+    const lv = g('level').toUpperCase();
+    const fields = { ipa: g('ipa'), pos: parsePos(g('pos')), level: LEVELS.includes(lv) ? lv : '', meaning: cleanLines(g('meaning')),
+      colloc: cleanLines(g('colloc')), family: cleanLines(g('family')), notes: g('notes'),
+      synonyms: splitList(g('synonyms')).join(', '), antonyms: splitList(g('antonyms')).join(', '), related: splitList(g('related')).join(', '), tags: splitList(g('tags')).join(', ') };
     const cur = Store.findByText(word);
     if (cur) {
       const before = wordSig(cur);

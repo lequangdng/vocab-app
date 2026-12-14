@@ -11,7 +11,7 @@ import { ensure, today, usage, bump, askClaude, clip } from './ai.js';
 
 export const DICT_POS = ['noun', 'verb', 'adjective', 'adverb', 'pronoun', 'preposition', 'conjunction', 'interjection', 'phrasal verb', 'idiom', 'phrase'];
 const OPEN_TTL = 30 * 86400e3;
-const emptySrc = (src, word) => ({ src, ok: true, found: false, word, ipa: '', audio: '', summary: '', senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [] });
+const emptySrc = (src, word) => ({ src, ok: true, found: false, word, ipa: '', audio: '', summary: '', level: '', senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [], family: [] });
 
 export function normWord(q) {
   const w = String(q || '').normalize('NFC').replace(/[’‘]/g, "'").trim().replace(/\s+/g, ' ').toLowerCase();
@@ -167,12 +167,15 @@ Be accurate and do not invent senses. If the input is not a real English word or
   examples: 1–2 natural everyday English sentences using this meaning, each with a natural Vietnamese translation.
 - phrases: up to 4 common idioms, phrasal verbs or fixed phrases containing the word, with Vietnamese meaning.
 - collocations: up to 4 frequent collocations (e.g. "do the chores"), each with a short example sentence.
-- notes: up to 3 short Vietnamese notes: word family/forms (e.g. "resilience (n): khả năng phục hồi"), common learner mistakes, register or US/UK differences.
+- level: the CEFR level (A1–C2) of the most common meaning for learners, or "" if unsure.
+- family: up to 5 other members of the word family / derived forms (e.g. for "resilient": resilience, resiliently), each with its part of speech and a short Vietnamese meaning. Do not repeat the headword.
+- notes: up to 3 short Vietnamese notes: common learner mistakes, grammar patterns, register or US/UK differences.
 - synonyms (max 6) and antonyms (max 4): English words or short phrases.`;
 const D_SCHEMA = {
   type: 'object',
   properties: {
     ipa: { type: 'string' },
+    level: { type: 'string', enum: ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] },
     senses: { type: 'array', items: { type: 'object', properties: {
       pos: { type: 'string', enum: DICT_POS },
       meanings: { type: 'array', items: { type: 'object', properties: {
@@ -182,11 +185,12 @@ const D_SCHEMA = {
     }, required: ['pos', 'meanings'], additionalProperties: false } },
     phrases: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, meaning: { type: 'string' } }, required: ['text', 'meaning'], additionalProperties: false } },
     collocations: { type: 'array', items: { type: 'object', properties: { pattern: { type: 'string' }, example: { type: 'string' } }, required: ['pattern', 'example'], additionalProperties: false } },
+    family: { type: 'array', items: { type: 'object', properties: { word: { type: 'string' }, pos: { type: 'string', enum: DICT_POS }, vi: { type: 'string' } }, required: ['word', 'pos', 'vi'], additionalProperties: false } },
     notes: { type: 'array', items: { type: 'string' } },
     synonyms: { type: 'array', items: { type: 'string' } },
     antonyms: { type: 'array', items: { type: 'string' } }
   },
-  required: ['ipa', 'senses', 'phrases', 'collocations', 'notes', 'synonyms', 'antonyms'],
+  required: ['ipa', 'level', 'senses', 'phrases', 'collocations', 'family', 'notes', 'synonyms', 'antonyms'],
   additionalProperties: false
 };
 const arr = x => Array.isArray(x) ? x : [];
@@ -205,6 +209,9 @@ export function cleanDictAI(o, word, model) {
   }
   out.phrases = arr(o?.phrases).map(p => ({ text: clip(p?.text, 80), label: '', mean: clip(p?.meaning, 200) })).filter(p => p.text && p.mean).slice(0, 5);
   out.colloc = arr(o?.collocations).map(c => ({ label: clip(c?.pattern, 80), words: '', ex: clip(c?.example, 240) })).filter(c => c.label).slice(0, 5);
+  out.level = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(o?.level) ? o.level : '';
+  out.family = arr(o?.family).map(f => ({ word: clip(f?.word, 40), pos: DICT_POS.includes(f?.pos) ? f.pos : '', vi: clip(f?.vi, 120) }))
+    .filter(f => /^[a-z][a-z' -]*$/i.test(f.word) && f.word.toLowerCase() !== word).slice(0, 6);
   out.notes = arr(o?.notes).map(n => clip(n, 300)).filter(Boolean).slice(0, 4);
   const words = (x, n) => [...new Set(arr(x).map(w => clip(w, 40)).filter(w => /^[a-z][a-z' -]*$/i.test(w) && w.toLowerCase() !== word))].slice(0, n);
   out.synonyms = words(o?.synonyms, 8); out.antonyms = words(o?.antonyms, 6);

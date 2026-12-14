@@ -31,18 +31,34 @@ Trong lúc học:
 
 Dùng máy công cộng: học xong bấm **Đăng xuất & xoá dữ liệu trên máy này**. Dữ liệu trên Drive vẫn nguyên.
 
+## Thông tin lưu cho mỗi từ vựng (v1.23)
+Khung **Thêm / Sửa từ vựng** chia thành các phần, theo thứ tự hay dùng khi học:
+
+| Phần | Nội dung | Dùng ở đâu |
+|---|---|---|
+| Từ vựng, phiên âm, từ loại, **cấp độ** (A1–C2, khung CEFR) | Cấp độ giúp biết từ nào cần học trước | Danh sách, chi tiết, thẻ ôn tập |
+| **Nghĩa & hình ảnh** | Mỗi nghĩa một ô (Enter để thêm ô, ↑ để đổi thứ tự, dán nhiều dòng thành nhiều nghĩa). Ô vuông bên trái mỗi nghĩa mở **bộ chọn hình** giống thẻ *Học qua hình ảnh, video*: Google Hình ảnh theo nghĩa tiếng Việt (dán / kéo thả), ảnh giấy phép mở Openverse / Wikimedia, link ảnh, ảnh từ máy | Chi tiết, thẻ ôn tập (nghĩa kèm hình), Học qua hình ảnh |
+| Ví dụ | Câu tiếng Anh, dịch, phân tích ngữ pháp | Như trước |
+| **Cách dùng** | *Kết hợp từ & cụm từ*, *Họ từ* (mỗi dòng một mục, vd `resilience (n): khả năng phục hồi`), *Ghi chú & mẹo nhớ* | Chi tiết (đọc được phần tiếng Anh), mặt sau thẻ ôn tập, tìm kiếm |
+| **Từ liên quan** | Đồng nghĩa, trái nghĩa và **Liên kết với từ đã lưu** (gõ để chọn từ trong sổ). Ứng dụng gợi ý các từ trong sổ trùng với đồng nghĩa / trái nghĩa / họ từ | Chi tiết: mục *Từ liên quan trong sổ* (bấm để mở từ đó, kèm lý do liên quan và **liên kết ngược** từ các từ nhắc tới từ này); từ chưa có trong sổ có nút *Thêm vào sổ* |
+| Chủ đề | Như trước | Lọc, học theo chủ đề |
+
+**Tra từ điển → Điền tự động** điền tất cả các phần còn trống: nghĩa (mỗi nghĩa một ô), phiên âm, từ loại, cấp độ, kết hợp từ & cụm từ, họ từ, ghi chú, đồng/trái nghĩa, ví dụ. Cấp độ và họ từ do AI cung cấp (từ đã tra bằng AI trước v1.23 chưa có hai mục này).
+
+Hình ảnh được lưu theo nội dung nghĩa (trường `pics` của từ), dùng chung với *Học qua hình ảnh, video*: gắn ở đâu cũng thấy ở chỗ kia. Từ cũ không cần chuyển đổi: các trường mới (`level`, `colloc`, `family`, `related`) để trống.
+
 ## Tra từ điển (nguồn mở + AI, v1.22)
 Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. Ứng dụng tổng hợp từ 3 nguồn, đều hợp pháp:
 - **Wiktionary tiếng Việt** (vi.wiktionary.org, giấy phép CC BY-SA 4.0): phiên âm, nghĩa tiếng Việt theo từ loại, ví dụ có bản dịch, thành ngữ. Phần lớn dữ liệu Anh–Việt ở đây đến từ dự án Từ điển tiếng Việt miễn phí (FVDP).
 - **Free Dictionary API** (dictionaryapi.dev, dữ liệu Wiktionary tiếng Anh, CC BY-SA): bản ghi âm người bản xứ, định nghĩa Anh–Anh, đồng nghĩa / trái nghĩa.
-- **AI** (Claude, mặc định Haiku 5.5 – rẻ nhất): soạn thêm nghĩa tiếng Việt, 1–2 câu ví dụ có dịch cho mỗi nghĩa, ghi chú cách dùng (dạng từ, lỗi hay gặp), cụm từ, kết hợp từ, đồng/trái nghĩa. Chỉ chạy cho người được quản trị viên cho dùng AI (xem *Cài đặt AI tại `/admin`*).
+- **AI** (Claude, mặc định Haiku 5.5 – rẻ nhất): soạn thêm nghĩa tiếng Việt, 1–2 câu ví dụ có dịch cho mỗi nghĩa, cấp độ CEFR, họ từ, ghi chú cách dùng (lỗi hay gặp), cụm từ, kết hợp từ, đồng/trái nghĩa. Chỉ chạy cho người được quản trị viên cho dùng AI (xem *Cài đặt AI tại `/admin`*).
 
 Cách hoạt động:
 - Dữ liệu mở hiện ngay; phần AI hiện tiếp sau vài giây (dòng *AI đang soạn…*). Người không được dùng AI vẫn có kết quả từ nguồn mở, kèm dòng ghi lý do.
 - **Mỗi từ chỉ tốn tiền AI một lần**: kết quả được lưu trên server (bảng D1 `dict_cache`) và dùng chung cho mọi người, kể cả người không có quyền dùng AI. Dữ liệu mở được làm mới sau 30 ngày.
 - Chi phí AI khoảng **10–15 đồng mỗi từ mới** với Haiku (khoảng 300 đồng với Sonnet). Mỗi người tra tối đa 60 từ mới bằng AI mỗi ngày (quản trị viên đổi được), không tính vào số lượt AI viết truyện / kiểm tra câu.
 - **Tổng hợp**: nghĩa mà nhiều nguồn cùng nêu (so từng ý, bỏ dấu) được ghép làm một và xếp lên trước, kèm nhãn số nguồn và tên nguồn, vd **2/3 · AI · Wiktionary**; các mục còn lại xếp xen kẽ giữa các nguồn, mỗi mục ghi rõ nguồn. Phiên âm theo đa số; nếu các nguồn ghi khác nhau thì ưu tiên AI (Anh–Mỹ), rồi Wiktionary.
-- **Điền tự động** điền các ô còn trống: phiên âm, từ loại, tối đa 5 nghĩa được nhiều nguồn xác nhận nhất, ghi chú, đồng/trái nghĩa và 2 câu ví dụ có dịch. Bấm **+ Nghĩa / + Ví dụ / + Ghi chú** để chèn từng mục.
+- **Điền tự động** điền các ô còn trống: phiên âm, từ loại, cấp độ, tối đa 5 nghĩa được nhiều nguồn xác nhận nhất, kết hợp từ & cụm từ, họ từ, ghi chú, đồng/trái nghĩa và 2 câu ví dụ có dịch. Bấm **+ Nghĩa / + Ví dụ / + Kết hợp / + Họ từ / + Ghi chú** để chèn từng mục.
 - Cuối bảng có dòng ghi nguồn và giấy phép (CC BY-SA) theo yêu cầu của Wiktionary, cùng các liên kết **vdict.com, Naver, tudien.net, Cambridge, Oxford…** để tự mở trang và đối chiếu. Ứng dụng **không đọc hay sao chép nội dung** của các trang này.
 
 > Trình duyệt gọi `/api/dict?q=…` (dữ liệu mở + phần AI đã lưu) và `/api/dict/ai` (nhờ AI soạn) trên server của ứng dụng (`server/dict.js`), chỉ cho người đã đăng nhập. Khi chạy thử bằng `dev-server.py` (không có server), nút Tra từ điển dùng từ điển Anh–Anh dự phòng.
@@ -165,11 +181,12 @@ Các tính năng này cần có mạng. Nói thành chữ chạy tốt nhất tr
 
 ## Nhập / xuất Excel
 Vào **Cài đặt → Dữ liệu**:
-- **Tải file mẫu**: file `.xlsx` có các cột Từ vựng, Phiên âm, Từ loại, Nghĩa, Ghi chú, Đồng nghĩa, Trái nghĩa, Ví dụ 1–3 kèm dịch và ngữ pháp, Chủ đề, Đánh dấu. Kèm sheet *Hướng dẫn*.
+- **Tải file mẫu**: file `.xlsx` có các cột Từ vựng, Phiên âm, Từ loại, Cấp độ, Nghĩa, Kết hợp từ & cụm từ, Họ từ, Ghi chú & mẹo nhớ, Đồng nghĩa, Trái nghĩa, Từ liên quan, Ví dụ 1–3 kèm dịch và ngữ pháp, Chủ đề, Đánh dấu. Kèm sheet *Hướng dẫn*.
 - **Xuất Excel**: toàn bộ sổ từ vựng, kèm trạng thái, số lần học và tỉ lệ đúng.
 - **Nhập từ Excel** (`.xlsx`, `.xls`, `.csv`, `.ods`):
   - Từ chưa có sẽ được thêm. Bắt buộc có cột *Từ vựng* và *Nghĩa*.
   - Từ đã có sẽ được cập nhật theo các ô có nội dung. Ô trống giữ nguyên giá trị cũ.
+  - File Excel cũ (cột *Ghi chú cách dùng*, chưa có các cột mới) vẫn nhập được. Hình minh hoạ không nằm trong Excel.
 - **Tải bản sao lưu (JSON)**: bản đầy đủ, gồm lịch ôn và thống kê.
 
 ## Thu âm để so sánh phát âm
