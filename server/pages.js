@@ -81,7 +81,7 @@ export function setupPage(missing) {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chưa cấu hình VocabNote</title>
 <style>${BASE_CSS}.wrap{min-height:100dvh;display:grid;place-items:center;padding:16px}.box{max-width:560px;padding:24px}code{background:var(--surface-2);padding:1px 6px;border-radius:6px}</style></head>
 <body><div class="wrap"><div class="card box"><h1>Ứng dụng chưa được cấu hình</h1>
-<p>Quản trị viên cần khai báo các biến sau trong <b>Cloudflare → Workers &amp; Pages → vocabnote → Settings → Variables and Secrets</b>, rồi deploy lại:</p>
+<p>Quản trị viên cần khai báo các biến sau trong <b>Cloudflare → Workers &amp; Pages → vocab-app → Settings → Variables and Secrets</b>, rồi deploy lại:</p>
 <ul>${missing.map(m => `<li><code>${esc(m)}</code></li>`).join('')}</ul>
 <p class="muted small">Xem hướng dẫn trong README của ứng dụng (mục “Cổng kiểm tra người dùng trên server”).</p></div></div></body></html>`;
 }

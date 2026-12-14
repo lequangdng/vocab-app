@@ -200,7 +200,7 @@ Trong ứng dụng có thêm các kiểm tra sau:
 
 Worker còn chuyển tiếp `/vdict/…` tới vdict.com cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
 
-**Biến của Worker** (Cloudflare → Workers & Pages → `vocabnote` → Settings → Variables and Secrets):
+**Biến của Worker** (Cloudflare → Workers & Pages → `vocab-app` → Settings → Variables and Secrets; khai ở mục này, không phải mục *Build → Variables and secrets*):
 
 | Biến | Bắt buộc | Ý nghĩa |
 |---|---|---|
@@ -214,11 +214,11 @@ Trang `/admin` có mục **Sao lưu & chuyển danh sách người dùng**: tả
 
 ## Đưa lên mạng (Cloudflare Workers)
 1. **Workers & Pages → Create → Import a repository** → chọn kho GitHub `vocab-app`.
-   - Tên project: `vocabnote` (trùng `name` trong `wrangler.jsonc`).
+   - Tên Worker: `vocab-app` (phải trùng `name` trong `wrangler.jsonc`). Địa chỉ: https://vocab-app.lequang-dng.workers.dev
    - Build command: để trống. Deploy command: `npx wrangler deploy` (mặc định).
    - Cấu hình nằm sẵn trong `wrangler.jsonc`: Wrangler tự chạy `node scripts/build.mjs`, tự tạo cơ sở dữ liệu D1 `vocabnote`.
 2. Khai báo các biến ở bảng trên (**Settings → Variables and Secrets**), rồi deploy lại (**Deployments → … → Retry** hoặc đẩy một commit mới).
-3. Trong Google Cloud, thêm địa chỉ của Worker (vd: `https://vocabnote.ten-ban.workers.dev`, và tên miền riêng nếu có) vào **Authorized JavaScript origins** của Client ID.
+3. Trong Google Cloud, thêm địa chỉ của Worker (`https://vocab-app.lequang-dng.workers.dev`, và tên miền riêng nếu có) vào **Authorized JavaScript origins** của Client ID.
 4. Mở `https://…/admin` bằng tài khoản quản trị để thêm hoặc duyệt người dùng.
 5. Tên miền riêng: thêm tên miền vào Cloudflare (đổi nameserver ở nơi mua tên miền), rồi **Worker → Settings → Domains & Routes → Add → Custom domain**.
 
