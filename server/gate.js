@@ -9,6 +9,7 @@ import { verifyGoogleIdToken } from './jwt.js';
 import { COOKIE, getCookie, readSession, signSession, setCookieHeader, clearCookieHeader } from './session.js';
 import { normEmail, validEmail } from './db-d1.js';
 import { loginPage, setupPage, adminPage } from './pages.js';
+import { aiConfig, aiStatus, aiStory } from './ai.js';
 
 // Các file công khai (trang đăng nhập cần biểu tượng; trình duyệt tự tải manifest để cài app)
 export const PUBLIC_FILES = ['/icons/', '/manifest.webmanifest', '/favicon.ico'];
@@ -75,7 +76,7 @@ async function dictProxy(t, ctx) {
  * @param {Request} req
  * @param {{ env: (name: string) => string, db: object, next: () => Promise<Response>, ctx?: object }} deps
  */
-export async function handle(req, { env, db, next, ctx }) {
+export async function handle(req, { env, db, d1, next, ctx }) {
   const url = new URL(req.url);
   const p = url.pathname.replace(/\/index\.html$/, '/');
   if (PUBLIC_FILES.some(f => f.endsWith('/') ? p.startsWith(f) : p === f)) return next();
@@ -134,6 +135,24 @@ export async function handle(req, { env, db, next, ctx }) {
   if ((p.startsWith('/vdict/') || p.startsWith('/dict/')) && req.method === 'GET') {
     const t = dictTarget(url);
     return t ? dictProxy(t, ctx) : json({ error: 'bad_request' }, 400);
+  }
+
+  // ---------- AI viết đoạn văn luyện đọc (server/ai.js) ----------
+  if (p.startsWith('/api/ai/')) {
+    const ai = aiConfig(env, a === 'admin');
+    // Chạy thử trên máy: cho phép trỏ tới máy chủ AI giả lập (giống GATE_JWKS_URL)
+    const baseURL = ['localhost', '127.0.0.1'].includes(url.hostname) && env('AI_BASE_URL') ? env('AI_BASE_URL') : undefined;
+    try {
+      if (p === '/api/ai/status' && req.method === 'GET') return json(await aiStatus({ d1, email: S.email, cfg: ai }));
+      if (p === '/api/ai/story' && req.method === 'POST') {
+        if (!sameOrigin(req, url)) return json({ error: 'bad_request', message: 'Yêu cầu không hợp lệ' }, 400);
+        let body = {};
+        try { body = await req.json(); } catch { /* ignore */ }
+        const r = await aiStory({ d1, email: S.email, cfg: ai, body, baseURL });
+        return json(r.body, r.status);
+      }
+    } catch (e) { return json({ error: 'server', message: 'Lỗi máy chủ: ' + e.message }, 500); }
+    return json({ error: 'not_found' }, 404);
   }
 
   // ---------- Trang quản trị (chỉ quản trị viên) ----------

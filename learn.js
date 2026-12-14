@@ -1,7 +1,7 @@
 /* =========================================================
    VocabNote – Luyện tập nâng cao
    · Đặt câu với từ vựng (gõ phím / viết tay / nói) + đọc to + kiểm tra ngữ pháp
-   · Ứng dụng đọc hiểu (đoạn văn chứa từ cần học + đọc mẫu + bài điền từ)
+   · Ứng dụng đọc hiểu (ghép câu ví dụ hoặc AI viết truyện + đọc mẫu + dịch + bài điền từ + câu hỏi đọc hiểu)
    · 5 trò chơi: Lật thẻ ghép đôi · Mưa từ vựng · Bông hoa từ vựng · Nghe & chọn nghĩa · Xếp câu
    · Giới thiệu & hướng dẫn sử dụng
    File này dùng các hàm chung trong app.js (Store, TTS, icon, esc, toast…).
@@ -31,7 +31,7 @@ function wordRegex(word) {
   return new RegExp(`\\b(?:${first})${rest}\\b`, 'gi');
 }
 /* Bọc các từ cần học trong <mark>. targets: [{id, word}] */
-function markHTML(text, targets) {
+function markHTML(text, targets, wrapWords = false) {
   const ranges = [];
   for (const t of [...targets].sort((a, b) => b.word.length - a.word.length)) {
     const re = wordRegex(t.word); let m;
@@ -43,8 +43,10 @@ function markHTML(text, targets) {
   }
   ranges.sort((x, y) => x.a - y.a);
   let out = '', pos = 0;
-  for (const r of ranges) { out += esc(text.slice(pos, r.a)) + `<mark class="tw" data-wid="${r.id}">${esc(text.slice(r.a, r.b))}</mark>`; pos = r.b; }
-  return out + esc(text.slice(pos));
+  // wrapWords: bọc các từ khác trong <span class="wd"> để chạm vào tra nhanh (Ứng dụng đọc hiểu)
+  const plain = t => wrapWords ? t.split(/([A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?)/).map((x, i) => i % 2 ? `<span class="wd">${esc(x)}</span>` : esc(x)).join('') : esc(t);
+  for (const r of ranges) { out += plain(text.slice(pos, r.a)) + `<mark class="tw" data-wid="${r.id}">${esc(text.slice(r.a, r.b))}</mark>`; pos = r.b; }
+  return out + plain(text.slice(pos));
 }
 const splitSentences = text => (String(text).replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+["”’')\]]*|[^.!?]+$/g) || []).map(s => s.trim()).filter(Boolean);
 const capFirst = s => s ? s[0].toUpperCase() + s.slice(1) : s;
@@ -386,10 +388,26 @@ function sentSave() {
 /* =========================================================
    2. ỨNG DỤNG ĐỌC HIỂU
    ========================================================= */
-const Read = { tab: 'gen', n: 6, passage: null, showVi: false, quiz: null, custom: '', customOut: null, speaking: -1, busy: false };
+const Read = {
+  tab: 'gen', method: 'ex', n: 6, level: 'B1', genre: 'story', length: 'medium', topic: '',
+  passage: null, custom: '', customOut: null, speaking: -1, busy: false, ai: null, aiChecking: false
+};
+(() => { try { Object.assign(Read, JSON.parse(localStorage.getItem('vn-read') || '{}')); } catch { /* bỏ qua */ } })();
+function saveReadPrefs() { try { localStorage.setItem('vn-read', JSON.stringify({ method: Read.method, n: Read.n, level: Read.level, genre: Read.genre, length: Read.length })); } catch { /* bỏ qua */ } }
+Object.assign(ICONS, {
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  paste: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/>',
+  link2: '<path d="M8 12h8M10 8H7a4 4 0 0 0 0 8h3M14 8h3a4 4 0 0 1 0 8h-3"/>'
+});
+const AI_LEVELS = [['A2', 'A2 · Sơ cấp'], ['B1', 'B1 · Trung cấp'], ['B2', 'B2 · Trung cao cấp'], ['C1', 'C1 · Nâng cao']];
+const AI_GENRES = [['story', 'Truyện ngắn'], ['daily', 'Đời sống hằng ngày'], ['dialogue', 'Hội thoại'], ['news', 'Bài báo / thông tin'], ['letter', 'Thư / email'], ['diary', 'Nhật ký']];
+const AI_LENGTHS = [['short', 'Ngắn (~110 từ)'], ['medium', 'Vừa (~180 từ)'], ['long', 'Dài (~300 từ)']];
+const AI_TOPICS = ['Trường học', 'Du lịch', 'Gia đình', 'Công việc', 'Sức khoẻ', 'Thể thao', 'Công nghệ', 'Môi trường'];
+const optLabel = (list, k) => (list.find(x => x[0] === k) || [k, k])[1];
 const CONN = [['Also,', 'Ngoài ra,'], ['Besides,', 'Bên cạnh đó,'], ['In addition,', 'Thêm vào đó,'], ['Moreover,', 'Hơn nữa,'], ['At the same time,', 'Đồng thời,'], ['Meanwhile,', 'Trong khi đó,']];
 const LOWER_OK = /^(The|A|An|We|She|He|They|It|This|That|These|Those|My|Our|Your|His|Her|Their|There|Many|Most|Some|People|Children|Everyone|Everybody|Nobody|All|Every|Each|Students|Teachers|Its|Such|Most|Few|Several|Both|No)\b/;
 const readSrc = () => modeOpts('reading').source;
+const curP = () => Read.tab === 'custom' ? Read.customOut : Read.passage;
 function readingPool(src) { return idsToPool(buildQueue(src, 0)); }
 async function vdictExample(word) {
   try {
@@ -399,10 +417,32 @@ async function vdictExample(word) {
   } catch { /* bỏ qua */ }
   return null;
 }
-async function genPassage() {
+/* ---------- Trạng thái AI (máy chủ) ---------- */
+async function aiCheck(force = false) {
+  if (Read.aiChecking || (Read.ai && !force)) return;
+  Read.aiChecking = true;
+  try {
+    const r = await fetch('/api/ai/status', { credentials: 'same-origin', cache: 'no-store' });
+    const ct = r.headers.get('content-type') || '';
+    Read.ai = ct.includes('json') && r.ok ? await r.json() : { enabled: false, reason: r.status === 401 ? 'login' : 'no_server' };
+  } catch { Read.ai = { enabled: false, reason: 'offline' }; }
+  Read.aiChecking = false;
+  if (current === 'reading' && Read.tab === 'gen' && !Read.busy) renderReading();
+}
+function aiNote() {
+  const A = Read.ai;
+  if (!A) return 'Đang kiểm tra…';
+  if (A.enabled) return `Còn <b>${A.left}/${A.limit}</b> lượt hôm nay`;
+  return { no_key: 'Quản trị viên chưa bật AI', offline: 'Cần kết nối mạng', login: 'Cần đăng nhập lại', no_server: 'Chỉ có trên sotaytuvung.io.vn' }[A.reason] || 'Chưa dùng được';
+}
+const aiReady = () => !!(Read.ai?.enabled && Read.ai.left > 0);
+
+/* ---------- Tạo đoạn văn ---------- */
+function genPassage() { return Read.method === 'ai' ? genAI() : genExamples(); }
+async function genExamples() {
   const pool = readingPool(readSrc());
   if (pool.length < 2) { toast('Nhóm “Học từ nào?” đang chọn có ít hơn 2 từ. Hãy chọn nhóm khác.'); return; }
-  Read.busy = true; Reader.stop(); Read.speaking = -1; Read.quiz = null; renderReading();
+  Read.busy = true; Reader.stop(); Read.speaking = -1; renderReading();
   const withEx = shuffle(pool.filter(w => w.examples.some(e => wordRegex(w.word).test(e.en))));
   const noEx = shuffle(pool.filter(w => !withEx.includes(w)));
   const chosen = [...withEx, ...noEx].slice(0, Read.n);
@@ -415,7 +455,7 @@ async function genPassage() {
     if (ex) { items.push({ w, ...ex }); fromVdict++; } else skipped.push(w.word);
   }));
   Read.busy = false;
-  if (items.length < 2) { Read.passage = null; renderReading(); toast('Chưa đủ câu ví dụ để tạo đoạn văn. Hãy thêm câu ví dụ cho các từ (hoặc dùng Tra từ điển).', 'error'); return; }
+  if (items.length < 2) { Read.passage = null; renderReading(); toast('Chưa đủ câu ví dụ để tạo đoạn văn. Hãy thêm câu ví dụ cho các từ (hoặc dùng Tra từ điển), hoặc chọn cách “AI viết truyện”.', 'error'); return; }
   const order = shuffle(items);
   const conns = shuffle(CONN);
   const sentences = order.map((it, i) => {
@@ -427,118 +467,298 @@ async function genPassage() {
       en = ce + ' ' + en[0].toLowerCase() + en.slice(1);
       if (vi) vi = cv + ' ' + vi[0].toLowerCase() + vi.slice(1);
     }
-    return { en, vi, id: it.w.id };
+    return { en, vi };
   });
   const tag = readSrc().startsWith('tag:') ? readSrc().slice(4) : '';
-  Read.passage = { title: tag ? `Chủ đề: ${tag}` : 'Đoạn văn luyện đọc', sentences, ids: order.map(it => it.w.id), skipped, fromVdict };
+  Read.passage = newPassage({ kind: 'ex', title: tag ? `Chủ đề: ${tag}` : 'Đoạn văn ghép từ câu ví dụ', sentences, ids: order.map(it => it.w.id), skipped, fromVdict });
   renderReading();
   logPractice('reading');
 }
+async function genAI() {
+  if (!aiReady()) { toast(Read.ai?.enabled ? 'Bạn đã dùng hết lượt AI hôm nay. Hãy dùng cách “Ghép câu ví dụ”.' : 'Tính năng AI chưa dùng được: ' + aiNote().replace(/<[^>]+>/g, '')); return; }
+  const pool = readingPool(readSrc());
+  if (pool.length < 2) { toast('Nhóm “Học từ nào?” đang chọn có ít hơn 2 từ. Hãy chọn nhóm khác.'); return; }
+  const chosen = shuffle(pool).slice(0, Read.n);
+  Read.busy = true; Reader.stop(); Read.speaking = -1; renderReading();
+  let r, j = {};
+  try {
+    r = await fetch('/api/ai/story', {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ words: chosen.map(w => ({ word: w.word, pos: w.pos || '', meaning: shortMeaning(w, 110) })), level: Read.level, genre: Read.genre, length: Read.length, topic: Read.topic })
+    });
+    j = await r.json().catch(() => ({}));
+  } catch { j = { message: 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.' }; }
+  Read.busy = false;
+  if (j && Number.isFinite(j.left) && Read.ai) Read.ai.left = j.left;
+  if (!r?.ok || !Array.isArray(j.sentences)) { renderReading(); toast(j?.message || 'AI chưa tạo được đoạn văn. Hãy thử lại.', 'error'); return; }
+  const text = j.sentences.map(s => s.en).join(' ');
+  const missing = chosen.filter(w => !wordRegex(w.word).test(text)).map(w => w.word);
+  Read.passage = newPassage({
+    kind: 'ai', title: j.title, titleVi: j.title_vi, sentences: j.sentences.map(s => ({ en: s.en, vi: s.vi || '' })),
+    ids: chosen.filter(w => !missing.includes(w.word)).map(w => w.id), missing, questions: j.questions || [],
+    meta: [optLabel(AI_LEVELS, j.level || Read.level).split(' · ')[0], optLabel(AI_GENRES, j.genre || Read.genre)]
+  });
+  renderReading();
+  logPractice('reading');
+}
+function newPassage(o) { return { skipped: [], fromVdict: 0, missing: [], questions: [], meta: [], showVi: false, quiz: null, comp: null, ...o }; }
+
+/* ---------- Văn bản của bạn ---------- */
+function analyzeCustom() {
+  const text = ($('#rCustom')?.value ?? Read.custom).trim(); Read.custom = text;
+  if (!text) { toast('Hãy dán một đoạn văn tiếng Anh'); $('#rCustom')?.focus(); return; }
+  if (!/[a-z]{2}/i.test(text)) { toast('Văn bản cần có chữ tiếng Anh'); return; }
+  const paras = text.split(/\n\s*\n|\n(?=\s*[A-Z“"])/).map(p => splitSentences(p)).filter(p => p.length);
+  const sentences = []; paras.forEach((p, pi) => p.forEach((s, k) => sentences.push({ en: s, vi: '', br: pi > 0 && k === 0 })));
+  const ids = wordPool().filter(w => wordRegex(w.word).test(text)).map(w => w.id);
+  const nWords = (text.match(/[A-Za-z][\w'’-]*/g) || []).length;
+  Read.customOut = newPassage({ kind: 'custom', title: 'Văn bản của bạn', sentences, ids, nWords, mins: Math.max(1, Math.round(nWords / 150)) });
+  Read.editing = false;
+  renderReading();
+  logPractice('reading');
+}
+async function translatePassage(P) {
+  if (P.translating) return;
+  const todo = P.sentences.filter(s => !s.vi);
+  if (!todo.length) return;
+  P.translating = true; P.transErr = 0; renderReadingCard();
+  let i = 0;
+  const worker = async () => {
+    while (i < todo.length) {
+      const s = todo[i++];
+      try { const r = await translateEnVi(s.en); s.vi = r.t; P.transBy = r.by; } catch { P.transErr++; }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  P.translating = false;
+  if (P.transErr) toast(`Chưa dịch được ${P.transErr} câu. Hãy bấm “Hiện dịch nghĩa” lần nữa để thử lại.`, 'error');
+  if (curP() === P) renderReadingCard();
+}
+
+/* ---------- Giao diện ---------- */
 function renderReading() {
   Reader.stop(); Read.speaking = -1;
   const view = $('#view');
-  if (wordPool().length < 2) { view.innerHTML = `${backToStudy()}<div class="card empty"><h3>Cần ít nhất 2 từ vựng</h3><p>Hãy thêm từ và câu ví dụ vào sổ trước nhé.</p><button class="btn primary" data-act="add">${icon('plus')}Thêm từ</button></div>`; return; }
-  const src = readSrc();
-  const tab = (k, label) => `<button type="button" role="tab" aria-selected="${Read.tab === k}" class="${Read.tab === k ? 'on' : ''}" data-l="r-tab" data-t="${k}">${label}</button>`;
-  view.innerHTML = `<div class="learn-wrap">
+  if (wordPool().length < 2 && Read.tab === 'gen') { view.innerHTML = `${backToStudy()}<div class="card empty"><h3>Cần ít nhất 2 từ vựng</h3><p>Hãy thêm từ và câu ví dụ vào sổ trước nhé.</p><button class="btn primary" data-act="add">${icon('plus')}Thêm từ</button></div>`; return; }
+  const tab = (k, ic, label) => `<button type="button" role="tab" aria-selected="${Read.tab === k}" class="${Read.tab === k ? 'on' : ''}" data-l="r-tab" data-t="${k}">${icon(ic, 'sm')}${label}</button>`;
+  view.innerHTML = `<div class="learn-wrap read-wrap">
     ${backToStudy()}
-    <div class="seg wide" role="tablist">${tab('gen', 'Đoạn văn từ sổ từ vựng')}${tab('custom', 'Dán văn bản của bạn')}</div>
-    ${Read.tab === 'gen' ? `
-    <section class="card read-opts">
-      <div class="field"><label for="rSrc">Học từ nào?</label><select id="rSrc">${srcOptions().map(([v, l]) => `<option value="${esc(v)}" ${src === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-      <div class="field"><label for="rN">Số từ</label><select id="rN">${[4, 6, 8, 10].map(n => `<option ${Read.n === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      <button type="button" class="btn primary" data-l="r-gen" ${Read.busy ? 'disabled' : ''}>${icon('sparkle', 'sm')}${Read.busy ? 'Đang tạo…' : Read.passage ? 'Tạo đoạn văn khác' : 'Tạo đoạn văn'}</button>
-    </section>
-    ${Read.passage ? readingCardHTML() : `<div class="card read-intro"><p>Ứng dụng ghép <b>các câu ví dụ</b> của những từ bạn đang học (lấy từ sổ của bạn, nếu thiếu thì lấy từ vdict.com) thành một đoạn văn ngắn. Các từ cần học được tô màu, chạm vào để xem nghĩa.</p>
-      <p>Đọc đoạn văn, bấm <b>Đọc cả đoạn</b> để nghe giọng mẫu, rồi làm <b>Bài tập điền từ</b> để kiểm tra trí nhớ.</p></div>`}`
-    : `<section class="card">
-      <label class="sent-label" for="rCustom">Dán một đoạn văn tiếng Anh (bài báo, truyện, bài đọc…)</label>
-      <textarea id="rCustom" rows="6" placeholder="Paste an English text here…">${esc(Read.custom)}</textarea>
-      <div class="sent-actions"><button type="button" class="btn primary" data-l="r-custom">${icon('sparkle', 'sm')}Tìm từ trong sổ &amp; hiển thị</button></div>
-    </section>${Read.customOut ? customCardHTML() : ''}`}
+    <div class="seg wide r-tabs" role="tablist">${tab('gen', 'book', 'Đoạn văn từ sổ từ vựng')}${tab('custom', 'article', 'Dán văn bản của bạn')}</div>
+    ${Read.tab === 'gen' ? genSetupHTML() : customSetupHTML()}
+    <div id="rCard">${readingResultHTML()}</div>
   </div>`;
+  bindReading();
+  if (Read.tab === 'gen' && !Read.ai) aiCheck();
+}
+function renderReadingCard() { const c = $('#rCard'); if (c && current === 'reading') { Reader.stop(); Read.speaking = -1; c.innerHTML = readingResultHTML(); } }
+function sel(id, list, cur) { return `<select id="${id}">${list.map(([v, l]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
+function genSetupHTML() {
+  const src = readSrc(), ai = Read.method === 'ai';
+  const pool = readingPool(src);
+  const nEx = pool.filter(w => w.examples.some(e => wordRegex(w.word).test(e.en))).length;
+  const m = (k, ic, title, desc, note, dis) => `<button type="button" class="r-method ${Read.method === k ? 'on' : ''}" data-l="r-method" data-m="${k}" role="radio" aria-checked="${Read.method === k}" ${dis ? 'aria-disabled="true"' : ''}>
+      <span class="rm-ic">${icon(ic)}</span><span class="rm-txt"><b>${title}</b><span>${desc}</span><span class="rm-note">${note}</span></span><span class="rm-dot" aria-hidden="true"></span></button>`;
+  return `<section class="card read-setup">
+    <div class="rs-step"><span class="rs-num">1</span><h3>Chọn cách tạo đoạn văn</h3></div>
+    <div class="r-methods" role="radiogroup" aria-label="Cách tạo đoạn văn">
+      ${m('ex', 'link2', 'Ghép câu ví dụ', 'Nối các câu ví dụ có sẵn của từng từ thành một đoạn văn. Nhanh, không cần mạng AI.', `${nEx}/${pool.length} từ đã có câu ví dụ`)}
+      ${m('ai', 'sparkle', 'AI viết truyện', 'AI viết một câu chuyện mạch lạc, logic dùng các từ đang học, kèm dịch nghĩa và câu hỏi đọc hiểu.', aiNote(), !aiReady())}
+    </div>
+    <div class="rs-step"><span class="rs-num">2</span><h3>Tuỳ chọn</h3></div>
+    <div class="r-grid">
+      <div class="field"><label for="rSrc">Học từ nào?</label><select id="rSrc">${srcOptions().map(([v, l]) => `<option value="${esc(v)}" ${src === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="field"><label for="rN">Số từ</label>${sel('rN', (ai ? [4, 6, 8, 10, 12] : [4, 6, 8, 10]).map(n => [n, n + ' từ']), Read.n)}</div>
+      ${ai ? `<div class="field"><label for="rLevel">Trình độ</label>${sel('rLevel', AI_LEVELS, Read.level)}</div>
+      <div class="field"><label for="rGenre">Thể loại</label>${sel('rGenre', AI_GENRES, Read.genre)}</div>
+      <div class="field"><label for="rLen">Độ dài</label>${sel('rLen', AI_LENGTHS, Read.length)}</div>
+      <div class="field r-topic"><label for="rTopic">Chủ đề <span class="muted">(không bắt buộc)</span></label><input id="rTopic" maxlength="100" placeholder="VD: chuyến đi Đà Lạt, một ngày ở trường…" value="${esc(Read.topic)}">
+        <div class="chips">${AI_TOPICS.map(t => `<button type="button" class="chip ${Read.topic === t ? 'on' : ''}" data-l="r-topic" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>` : ''}
+    </div>
+    <div class="r-go">
+      <button type="button" class="btn primary lg" data-l="r-gen" ${Read.busy || (ai && !aiReady()) ? 'disabled' : ''}>${icon('sparkle', 'sm')}${Read.busy ? (ai ? 'AI đang viết…' : 'Đang tạo…') : Read.passage ? 'Tạo đoạn văn khác' : 'Tạo đoạn văn'}</button>
+      <span class="small muted">${ai ? 'AI viết trong khoảng 10–30 giây. Nội dung do AI tạo có thể chưa hoàn hảo.' : 'Thiếu câu ví dụ thì lấy câu từ vdict.com.'}</span>
+    </div>
+  </section>`;
+}
+function customSetupHTML() {
+  const O = Read.customOut;
+  if (O && !Read.editing) return `<section class="card r-custom-bar"><div><b>${icon('article', 'sm')} Văn bản của bạn</b><span class="small muted">${O.sentences.length} câu · ${O.nWords} từ · khoảng ${O.mins} phút đọc</span></div>
+    <div class="row"><button type="button" class="btn sm" data-l="r-edit">${icon('pen', 'sm')}Sửa văn bản</button><button type="button" class="btn sm" data-l="r-new">${icon('plus', 'sm')}Văn bản mới</button></div></section>`;
+  const n = (Read.custom.match(/[A-Za-z][\w'’-]*/g) || []).length;
+  return `<section class="card read-setup">
+    <div class="rs-step"><span class="rs-num">1</span><h3>Dán đoạn văn tiếng Anh</h3></div>
+    <p class="small muted r-sub">Bài báo, truyện, bài đọc trong sách, lời bài hát… Ứng dụng tô màu các từ có trong sổ của bạn, đọc mẫu, dịch từng câu và tạo bài tập điền từ.</p>
+    <div class="r-paste">
+      <textarea id="rCustom" rows="9" placeholder="Paste an English text here…" spellcheck="false">${esc(Read.custom)}</textarea>
+      <div class="r-paste-bar">
+        <button type="button" class="btn sm ghost" data-l="r-clip">${icon('paste', 'sm')}Dán từ bộ nhớ</button>
+        <button type="button" class="btn sm ghost" data-l="r-clear" ${Read.custom ? '' : 'disabled'}>${icon('eraser', 'sm')}Xoá</button>
+        <span class="spacer"></span><span class="tiny muted" id="rCount">${n} từ</span>
+      </div>
+    </div>
+    <div class="r-go"><button type="button" class="btn primary lg" data-l="r-custom">${icon('sparkle', 'sm')}Phân tích & luyện đọc</button>${O ? `<button type="button" class="btn" data-l="r-edit-cancel">Huỷ</button>` : ''}</div>
+  </section>`;
+}
+function bindReading() {
   $('#rSrc')?.addEventListener('change', e => {
     // Chọn ở đây = cài đặt riêng của thẻ Đọc hiểu (trùng cài đặt chung thì bỏ cài đặt riêng)
     const s = Store.settings, g = globalOpts(), v = e.target.value;
     s.modeOpts = { ...(s.modeOpts || {}) };
     if (v === g.source) delete s.modeOpts.reading; else s.modeOpts.reading = { source: v, size: g.size, dir: g.dir };
     Store.saveSettings();
+    if (Read.method === 'ex') { const y = scrollY; renderReading(); scrollTo(0, y); }
   });
-  $('#rN')?.addEventListener('change', e => { Read.n = +e.target.value; });
-  $('#rCustom')?.addEventListener('input', e => { Read.custom = e.target.value; });
+  const bind = (id, k, num) => $('#' + id)?.addEventListener('change', e => { Read[k] = num ? +e.target.value : e.target.value; saveReadPrefs(); });
+  bind('rN', 'n', true); bind('rLevel', 'level'); bind('rGenre', 'genre'); bind('rLen', 'length');
+  $('#rTopic')?.addEventListener('input', e => { Read.topic = e.target.value; $$('.r-topic .chip').forEach(c => c.classList.toggle('on', c.dataset.t === Read.topic)); });
+  $('#rCustom')?.addEventListener('input', e => {
+    Read.custom = e.target.value;
+    const c = $('#rCount'); if (c) c.textContent = (Read.custom.match(/[A-Za-z][\w'’-]*/g) || []).length + ' từ';
+    const cl = $('[data-l="r-clear"]'); if (cl) cl.disabled = !Read.custom;
+  });
+}
+function readingResultHTML() {
+  if (Read.tab === 'gen') {
+    if (Read.busy) return `<section class="card reading r-wait"><div class="r-skel"><span></span><span></span><span></span><span></span></div><p class="small muted">${Read.method === 'ai' ? 'AI đang viết câu chuyện với các từ bạn đang học…' : 'Đang ghép các câu ví dụ…'}</p></section>`;
+    if (!Read.passage) return `<section class="card read-intro">
+      <h4>Cách luyện đọc hiệu quả</h4>
+      <ol><li>Đọc lướt cả đoạn một lượt để nắm ý chính.</li><li>Bấm <b>Đọc cả đoạn</b> để nghe giọng mẫu, đọc nhẩm theo.</li><li>Chạm vào <b>từ bất kỳ</b> để xem nghĩa, nghe từ hoặc nghe lại cả câu.</li><li>Làm <b>Bài tập điền từ</b>${Read.method === 'ai' ? ' và <b>Câu hỏi đọc hiểu</b>' : ''} để kiểm tra trí nhớ.</li></ol></section>`;
+    return readingCardHTML(Read.passage);
+  }
+  return Read.customOut && !Read.editing ? readingCardHTML(Read.customOut) : '';
 }
 function readTargets(ids) { return ids.map(id => Store.byId(id)).filter(Boolean).map(w => ({ id: w.id, word: w.word })); }
-function readingCardHTML() {
-  const P = Read.passage, targets = readTargets(P.ids);
+const markWordsHTML = (text, targets) => markHTML(text, targets, true);
+function readingCardHTML(P) {
+  const targets = readTargets(P.ids);
   const words = P.ids.map(id => Store.byId(id)).filter(Boolean);
-  const body = Read.quiz ? quizPassageHTML() : Read.showVi
-    ? `<div class="r-lines">${P.sentences.map((s, i) => `<div class="r-line"><span class="rs" data-ri="${i}">${markHTML(s.en, targets)}</span>${s.vi ? `<div class="vi">${esc(s.vi)}</div>` : ''}</div>`).join('')}</div>`
-    : `<p class="r-para">${P.sentences.map((s, i) => `<span class="rs" data-ri="${i}">${markHTML(s.en, targets)}</span>`).join(' ')}</p>`;
+  const Q = P.quiz;
+  const sub = P.kind === 'custom' ? `${P.ids.length ? `Có <b>${P.ids.length}</b> từ trong sổ của bạn (tô màu)` : 'Chưa thấy từ nào có trong sổ của bạn'}`
+    : `${words.length} từ cần học`;
+  let body;
+  if (Q) body = quizPassageHTML(P);
+  else if (P.showVi) body = `<div class="r-lines">${P.sentences.map((s, i) => `<div class="r-line"><span class="rs" data-ri="${i}">${markWordsHTML(s.en, targets)}</span><div class="vi">${s.vi ? esc(s.vi) : P.translating ? '<span class="muted">Đang dịch…</span>' : ''}</div></div>`).join('')}</div>`;
+  else body = paraHTML(P, (s, i) => `<span class="rs" data-ri="${i}">${markWordsHTML(s.en, targets)}</span>`);
+  const viBy = P.kind === 'custom' && P.showVi && P.transBy ? `<p class="tiny muted">Dịch máy bởi ${esc(P.transBy)} – chỉ để tham khảo.</p>` : '';
   return `<section class="card reading">
-    <div class="r-head"><div><h3>${esc(P.title)}</h3><span class="small muted">${words.length} từ cần học · chạm vào câu để nghe riêng câu đó</span></div></div>
-    <div class="r-tools">
-      ${Read.quiz ? `<button type="button" class="btn sm" data-l="r-quiz-off">${icon('left', 'sm')}Quay lại đoạn văn</button>`
+    <div class="r-head">
+      <div class="r-meta">${P.kind === 'ai' ? `<span class="badge ai">${icon('sparkle', 'sm')}AI viết</span>` : P.kind === 'ex' ? `<span class="badge">${icon('link2', 'sm')}Ghép câu ví dụ</span>` : `<span class="badge">${icon('article', 'sm')}Văn bản dán vào</span>`}${P.meta.map(x => `<span class="badge soft">${esc(x)}</span>`).join('')}</div>
+      <h3>${esc(P.title)}</h3>${P.titleVi ? `<div class="small muted r-title-vi">${esc(P.titleVi)}</div>` : ''}
+      <span class="small muted">${sub} · chạm vào một từ để xem nghĩa hoặc nghe câu</span>
+    </div>
+    <div class="r-tools" role="toolbar">
+      ${Q ? `<button type="button" class="btn sm" data-l="r-quiz-off">${icon('left', 'sm')}Quay lại đoạn văn</button>`
         : `<button type="button" class="btn sm primary" data-l="r-play">${icon('play', 'sm')}<span>Đọc cả đoạn</span></button>
-        <button type="button" class="btn sm" data-l="r-vi" aria-pressed="${Read.showVi}">${icon('eye', 'sm')}${Read.showVi ? 'Ẩn dịch nghĩa' : 'Hiện dịch nghĩa'}</button>
-        <button type="button" class="btn sm" data-l="r-quiz">${icon('quiz', 'sm')}Bài tập điền từ</button>`}
+        <button type="button" class="btn sm" data-l="r-vi" aria-pressed="${P.showVi}">${icon('eye', 'sm')}${P.showVi ? 'Ẩn dịch nghĩa' : 'Hiện dịch nghĩa'}</button>
+        ${quizItems(P).length >= 1 ? `<button type="button" class="btn sm" data-l="r-quiz">${icon('quiz', 'sm')}Bài tập điền từ</button>` : ''}
+        ${P.questions.length ? `<button type="button" class="btn sm" data-l="r-goq">${icon('check', 'sm')}Câu hỏi đọc hiểu</button>` : ''}
+        <button type="button" class="btn sm ghost" data-l="r-copy" title="Sao chép đoạn văn">${icon('copy', 'sm')}Sao chép</button>`}
     </div>
     <div class="r-body" id="rBody">${body}<div class="r-pop hidden" id="rPop"></div></div>
-    ${Read.quiz ? '' : `<h4 class="r-gl-title">Từ vựng trong đoạn</h4>
-    <div class="r-gloss">${words.map(w => `<div class="g-item">${speakBtn(w.word)}<div><b>${esc(w.word)}</b>${w.ipa ? ` <span class="muted small">${esc(w.ipa)}</span>` : ''} ${posTag(w.pos)}<div class="small">${esc(shortMeaning(w, 80))}</div></div></div>`).join('')}</div>`}
+    ${viBy}
+    ${Q ? '' : `${P.questions.length ? compHTML(P) : ''}
+    ${words.length ? `<h4 class="r-gl-title">Từ vựng trong đoạn</h4>
+    <div class="r-gloss">${words.map(w => `<div class="g-item">${speakBtn(w.word)}<div><b>${esc(w.word)}</b>${w.ipa ? ` <span class="muted small">${esc(w.ipa)}</span>` : ''} ${posTag(w.pos)}<div class="small">${esc(shortMeaning(w, 80))}</div></div></div>`).join('')}</div>` : ''}`}
     ${P.skipped.length ? `<p class="tiny muted">Chưa có câu ví dụ nên chưa đưa vào đoạn văn: ${P.skipped.map(esc).join(', ')}.</p>` : ''}
-    <p class="tiny muted">Đoạn văn được ghép từ câu ví dụ trong sổ của bạn${P.fromVdict ? ` và ${P.fromVdict} câu từ vdict.com` : ''}, nên các câu có thể không liên quan chặt chẽ với nhau.</p>
+    ${P.missing.length ? `<p class="tiny muted">AI chưa dùng được các từ: ${P.missing.map(esc).join(', ')}.</p>` : ''}
+    ${P.kind === 'ex' ? `<p class="tiny muted">Đoạn văn được ghép từ câu ví dụ trong sổ của bạn${P.fromVdict ? ` và ${P.fromVdict} câu từ vdict.com` : ''}, nên các câu có thể không liên quan chặt chẽ với nhau. Muốn một câu chuyện liền mạch, hãy chọn <b>AI viết truyện</b>.</p>` : ''}
+    ${P.kind === 'ai' ? `<p class="tiny muted">Đoạn văn do AI viết từ danh sách từ của bạn – có thể còn sai sót nhỏ.</p>` : ''}
   </section>`;
 }
-function quizPassageHTML() {
-  const P = Read.passage, Q = Read.quiz;
-  const bank = shuffle(Q.items.map(x => x.word));
+/* Đoạn văn có xuống dòng (hội thoại, văn bản nhiều đoạn) */
+function paraHTML(P, fn) {
+  const groups = [[]];
+  P.sentences.forEach((s, i) => { if ((s.br || (P.kind === 'ai' && /^[A-Z][\w .'-]{0,20}:\s/.test(s.en))) && groups[groups.length - 1].length) groups.push([]); groups[groups.length - 1].push(fn(s, i)); });
+  return groups.map(g => `<p class="r-para">${g.join(' ')}</p>`).join('');
+}
+function compHTML(P) {
+  const C = P.comp || (P.comp = { answers: {}, checked: false });
+  const score = P.questions.filter((q, i) => C.answers[i] === q.answer).length;
+  return `<section class="r-comp" id="rComp"><h4 class="r-gl-title">${icon('check', 'sm')} Câu hỏi đọc hiểu</h4>
+    ${P.questions.map((q, i) => `<div class="rq"><div class="rq-q"><b>${i + 1}.</b> ${esc(q.q)}</div>
+      <div class="rq-opts">${q.options.map((o, k) => {
+        const st = C.checked ? (k === q.answer ? 'ok' : C.answers[i] === k ? 'no' : '') : C.answers[i] === k ? 'on' : '';
+        return `<button type="button" class="rq-opt ${st}" data-l="r-ans" data-q="${i}" data-k="${k}" ${C.checked ? 'disabled' : ''}><span>${'ABCD'[k]}</span>${esc(o)}</button>`;
+      }).join('')}</div>
+      ${C.checked && q.explain ? `<div class="small rq-ex">${C.answers[i] === q.answer ? '✓' : '✗'} ${esc(q.explain)}</div>` : ''}</div>`).join('')}
+    ${C.checked ? `<div class="q-score">Bạn trả lời đúng <b>${score}/${P.questions.length}</b> câu ${score === P.questions.length ? '🎉' : ''}</div><div class="sent-actions"><button type="button" class="btn" data-l="r-comp-again">${icon('repeat', 'sm')}Làm lại</button></div>`
+      : `<div class="sent-actions"><button type="button" class="btn primary" data-l="r-comp-check">${icon('check', 'sm')}Kiểm tra</button></div>`}
+  </section>`;
+}
+/* Bài tập điền từ: mỗi từ cần học được khoét một chỗ trống (lần xuất hiện đầu tiên) */
+function quizItems(P) {
+  const items = [];
+  for (const w of P.ids.map(id => Store.byId(id)).filter(Boolean).sort((a, b) => b.word.length - a.word.length)) {
+    let found = false;
+    for (let si = 0; si < P.sentences.length && !found; si++) {
+      const re = wordRegex(w.word); let m;
+      while ((m = re.exec(P.sentences[si].en))) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        const a = m.index, b = a + m[0].length;
+        if (items.some(x => x.si === si && a < x.b && b > x.a)) continue;
+        items.push({ si, a, b, used: m[0], word: w.word }); found = true; break;
+      }
+    }
+  }
+  return items.sort((x, y) => x.si - y.si || x.a - y.a).map((x, k) => ({ ...x, k }));
+}
+function makeQuiz(P) { P.quiz = { items: quizItems(P), answers: {}, checked: false, score: 0 }; }
+function quizPassageHTML(P) {
+  const Q = P.quiz;
+  const bank = shuffle([...new Set(Q.items.map(x => x.word))]);
   return `<p class="small muted">Chọn từ phù hợp cho mỗi chỗ trống. Trong đoạn văn, từ có thể ở dạng biến đổi (thêm -s, -ed, -ing…); hãy chọn <b>từ gốc</b>.</p>
-    <p class="r-para">${P.sentences.map((s, i) => {
-      const it = Q.items.find(x => x.si === i);
-      if (!it) return esc(s.en);
-      const a = Q.answers[it.k] || '', ok = Q.checked && normAns(a) === normAns(it.word);
-      const sel = `<select class="blank ${Q.checked ? ok ? 'ok' : 'no' : ''}" data-qk="${it.k}" ${Q.checked ? 'disabled' : ''} aria-label="Chỗ trống ${it.k + 1}"><option value="">(${it.k + 1}) …</option>${bank.map(b => `<option ${normAns(a) === normAns(b) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${Q.checked && !ok ? `<span class="ans">${esc(it.used)}</span>` : ''}`;
-      return esc(s.en.slice(0, it.a)) + sel + esc(s.en.slice(it.b));
-    }).join(' ')}</p>
+    ${paraHTML(P, (s, i) => {
+      const its = Q.items.filter(x => x.si === i);
+      if (!its.length) return esc(s.en);
+      let out = '', pos = 0;
+      for (const it of its) {
+        const a = Q.answers[it.k] || '', ok = Q.checked && normAns(a) === normAns(it.word);
+        out += esc(s.en.slice(pos, it.a)) + `<select class="blank ${Q.checked ? ok ? 'ok' : 'no' : ''}" data-qk="${it.k}" ${Q.checked ? 'disabled' : ''} aria-label="Chỗ trống ${it.k + 1}"><option value="">(${it.k + 1}) …</option>${bank.map(b => `<option ${normAns(a) === normAns(b) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${Q.checked && !ok ? `<span class="ans">${esc(it.used)}</span>` : ''}`;
+        pos = it.b;
+      }
+      return out + esc(s.en.slice(pos));
+    })}
     ${Q.checked ? `<div class="q-score">Bạn điền đúng <b>${Q.score}/${Q.items.length}</b> chỗ trống ${Q.score === Q.items.length ? '🎉' : ''}</div>
-      <div class="sent-actions"><button type="button" class="btn" data-l="r-quiz">${icon('repeat', 'sm')}Làm lại</button><button type="button" class="btn primary" data-l="r-gen">${icon('sparkle', 'sm')}Đoạn văn khác</button></div>`
+      <div class="sent-actions"><button type="button" class="btn" data-l="r-quiz">${icon('repeat', 'sm')}Làm lại</button>${Read.tab === 'gen' ? `<button type="button" class="btn primary" data-l="r-gen">${icon('sparkle', 'sm')}Đoạn văn khác</button>` : ''}</div>`
       : `<div class="sent-actions"><button type="button" class="btn primary" data-l="r-quiz-check">${icon('check', 'sm')}Kiểm tra</button></div>`}`;
 }
-function makeQuiz() {
-  const P = Read.passage; const items = [];
-  P.sentences.forEach((s, si) => {
-    const w = Store.byId(s.id); if (!w) return;
-    const re = wordRegex(w.word); const m = re.exec(s.en);
-    if (m) items.push({ k: items.length, si, a: m.index, b: m.index + m[0].length, used: m[0], word: w.word });
-  });
-  Read.quiz = { items, answers: {}, checked: false, score: 0 };
-}
-function customCardHTML() {
-  const O = Read.customOut;
-  return `<section class="card reading">
-    <div class="r-head"><div><h3>Văn bản của bạn</h3><span class="small muted">${O.ids.length ? `Tìm thấy ${O.ids.length} từ có trong sổ (được tô màu)` : 'Không thấy từ nào có trong sổ của bạn'}</span></div></div>
-    <div class="r-tools"><button type="button" class="btn sm primary" data-l="r-play">${icon('play', 'sm')}<span>Đọc cả đoạn</span></button></div>
-    <div class="r-body" id="rBody"><p class="r-para">${O.sentences.map((s, i) => `<span class="rs" data-ri="${i}">${markHTML(s, readTargets(O.ids))}</span>`).join(' ')}</p><div class="r-pop hidden" id="rPop"></div></div>
-  </section>`;
-}
-function readSentences() { return Read.tab === 'custom' ? (Read.customOut?.sentences || []) : (Read.passage?.sentences.map(s => s.en) || []); }
+function readSentences() { return (curP()?.sentences || []).map(s => s.en); }
 function setSpeaking(i) {
   Read.speaking = i;
   $$('#rBody .rs').forEach(el => el.classList.toggle('speaking', +el.dataset.ri === i));
   const b = $('[data-l="r-play"]');
   if (b) b.innerHTML = Reader.playing && i >= 0 ? `${icon('stop', 'sm')}<span>Dừng đọc</span>` : `${icon('play', 'sm')}<span>Đọc cả đoạn</span>`;
 }
+function placePop(pop, el) {
+  const body = $('#rBody');
+  pop.classList.remove('hidden');
+  const r = el.getBoundingClientRect(), br = body.getBoundingClientRect();
+  const left = Math.max(0, Math.min(r.left - br.left, br.width - pop.offsetWidth));
+  pop.style.left = left + 'px'; pop.style.top = (r.bottom - br.top + 6) + 'px';
+}
+const sentBtn = el => { const rs = el.closest('.rs'); return rs ? `<button type="button" class="btn sm ghost" data-l="r-say" data-ri="${rs.dataset.ri}">${icon('play', 'sm')}Nghe câu này</button>` : ''; };
 function showWordPop(mark) {
-  const w = Store.byId(mark.dataset.wid), pop = $('#rPop'), body = $('#rBody');
+  const w = Store.byId(mark.dataset.wid), pop = $('#rPop');
   if (!w || !pop) return;
   pop.innerHTML = `<div class="row"><b>${esc(w.word)}</b>${w.ipa ? `<span class="muted small">${esc(w.ipa)}</span>` : ''}${posTag(w.pos)}<span class="spacer"></span>${speakBtn(w.word)}</div>
     <div class="small">${esc(shortMeaning(w, 120))}</div>
-    <button type="button" class="link-btn small" data-l="r-detail" data-wid="${w.id}">Xem chi tiết từ</button>`;
-  pop.classList.remove('hidden');
-  const r = mark.getBoundingClientRect(), br = body.getBoundingClientRect();
-  const left = Math.max(0, Math.min(r.left - br.left, br.width - pop.offsetWidth));
-  pop.style.left = left + 'px'; pop.style.top = (r.bottom - br.top + 6) + 'px';
+    <div class="row wrap">${sentBtn(mark)}<button type="button" class="btn sm ghost" data-l="r-detail" data-wid="${w.id}">${icon('book', 'sm')}Xem chi tiết</button></div>`;
+  placePop(pop, mark);
   TTS.speak(w.word);
+}
+function showFreeWordPop(span) {
+  const pop = $('#rPop'); if (!pop) return;
+  const raw = span.textContent.replace(/[’]/g, "'").replace(/'s$/i, '');
+  const known = wordPool().find(w => wordRegex(w.word).test(raw) && w.word.split(/\s+/).length === 1);
+  const base = known ? known.word : raw.toLowerCase();
+  pop.innerHTML = `<div class="row"><b>${esc(raw)}</b><span class="spacer"></span>${speakBtn(raw)}</div>
+    ${known ? `<div class="small">${esc(shortMeaning(known, 120))}</div>` : `<div class="small muted">Từ này chưa có trong sổ của bạn.</div>`}
+    <div class="row wrap">${sentBtn(span)}
+      ${known ? `<button type="button" class="btn sm ghost" data-l="r-detail" data-wid="${known.id}">${icon('book', 'sm')}Xem chi tiết</button>`
+        : `<button type="button" class="btn sm primary" data-l="r-addword" data-w="${esc(base)}">${icon('plus', 'sm')}Thêm vào sổ</button>
+        <a class="btn sm ghost" href="https://translate.google.com/?sl=en&tl=vi&text=${encodeURIComponent(base)}" target="_blank" rel="noopener">${icon('ext', 'sm')}Google Dịch</a>`}</div>`;
+  placePop(pop, span);
+  TTS.speak(raw);
 }
 
 /* =========================================================
@@ -1209,7 +1429,7 @@ function helpHTML() {
       <p><b>Trắc nghiệm</b> (chọn nghĩa đúng), <b>Gõ từ</b> (nhìn nghĩa, gõ lại từ), <b>Nghe &amp; chép</b> (nghe rồi gõ) thì ứng dụng tự chấm. <b>Luyện viết tay</b>: viết từ bằng ngón tay hoặc bút, có chữ mẫu mờ để tô theo, bật <b>Toàn màn hình</b> để có bảng viết lớn.</p></details>
     <details><summary>Luyện dùng từ trong câu: đặt câu, đọc hiểu, hình ảnh &amp; video</summary>
       <ul><li><b>Đặt câu với từ vựng</b>: đặt một câu có từ đang học bằng cách <b>gõ</b>, <b>viết tay</b> hoặc <b>nói</b>. Bấm <b>Kiểm tra ngữ pháp</b> để xem lỗi và gợi ý sửa (chạm vào gợi ý để sửa ngay), <b>Đọc to</b> để nghe lại, <b>Lưu làm câu ví dụ</b> để giữ câu hay.</li>
-        <li><b>Ứng dụng đọc hiểu</b>: ứng dụng ghép câu ví dụ của các từ đang học thành một đoạn văn; từ cần học được tô màu (chạm để xem nghĩa). Nghe đọc cả đoạn, xem dịch, làm bài điền từ. Có thể dán một bài báo bất kỳ để tô màu các từ có trong sổ.</li>
+        <li><b>Ứng dụng đọc hiểu</b>: chọn một trong 2 cách tạo đoạn văn từ các từ đang học: <b>Ghép câu ví dụ</b> (nối câu ví dụ có sẵn) hoặc <b>AI viết truyện</b> (câu chuyện mạch lạc theo trình độ, thể loại, chủ đề bạn chọn, kèm dịch nghĩa và câu hỏi đọc hiểu). Chạm vào từ bất kỳ để xem nghĩa, nghe câu hoặc thêm từ mới vào sổ. Nghe đọc cả đoạn, xem dịch, làm bài điền từ. Thẻ <b>Dán văn bản của bạn</b>: dán bài báo bất kỳ để tô các từ có trong sổ, dịch từng câu và luyện đọc.</li>
         <li><b>Học qua hình ảnh, video</b>: mỗi nghĩa của từ gắn một hình (mở <b>Google Hình ảnh</b> tìm theo nghĩa tiếng Việt rồi bấm <b>Dán hình</b>; hoặc tìm trong kho ảnh miễn phí, dán link, tải ảnh, chụp ảnh; nút thùng rác để xoá hình). Nhìn hình đặt câu, dịch nghĩa, thu âm, kiểm tra ngữ pháp. Nút <b>YouGlish</b> và <b>YouTube</b> mở video người bản xứ dùng từ đó.</li></ul></details>
     <details><summary>Trò chơi từ vựng (8 trò)</summary>
       <ul class="game-list">
@@ -1306,24 +1526,61 @@ function learnAction(a, el) {
     case 'hw-pick': appendSentence(el.dataset.c); Sent.pad?.clear(); $('#hwCands').innerHTML = ''; $('#hwPh')?.classList.remove('hidden'); break;
     case 'v-toggle': voiceToggle(); break;
     // Đọc hiểu
-    case 'r-tab': Read.tab = el.dataset.t; renderReading(); break;
+    case 'r-tab': Read.tab = el.dataset.t; $('#rPop')?.classList.add('hidden'); renderReading(); break;
+    case 'r-method': {
+      const k = el.dataset.m;
+      if (k === 'ai' && !aiReady()) { toast(Read.ai?.enabled ? 'Bạn đã dùng hết lượt AI hôm nay.' : 'Tính năng AI chưa dùng được: ' + aiNote().replace(/<[^>]+>/g, '')); if (!Read.ai?.enabled) aiCheck(true); return; }
+      Read.method = k; if (k === 'ex' && Read.n > 10) Read.n = 10; saveReadPrefs(); const y = scrollY; renderReading(); scrollTo(0, y); break;
+    }
+    case 'r-topic': Read.topic = Read.topic === el.dataset.t ? '' : el.dataset.t; { const i = $('#rTopic'); if (i) i.value = Read.topic; } $$('.r-topic .chip').forEach(c => c.classList.toggle('on', c.dataset.t === Read.topic)); break;
     case 'r-gen': if (!Read.busy) genPassage(); break;
-    case 'r-vi': Read.showVi = !Read.showVi; renderReading(); break;
+    case 'r-vi': {
+      const P = curP(); if (!P) return; P.showVi = !P.showVi;
+      if (P.showVi && P.sentences.some(s => !s.vi)) { if (P.kind === 'custom') translatePassage(P); else toast('Một số câu chưa có dịch nghĩa trong sổ.'); }
+      renderReadingCard(); break;
+    }
     case 'r-play': if (Reader.playing) { Reader.stop(); setSpeaking(-1); } else Reader.play(readSentences(), setSpeaking); break;
-    case 'r-quiz': Reader.stop(); makeQuiz(); renderReading(); break;
-    case 'r-quiz-off': Read.quiz = null; renderReading(); break;
+    case 'r-say': { const i = +el.dataset.ri; $('#rPop')?.classList.add('hidden'); Reader.play([readSentences()[i]], k => setSpeaking(k < 0 ? -1 : i)); break; }
+    case 'r-quiz': { const P = curP(); if (!P) return; Reader.stop(); makeQuiz(P); if (!P.quiz.items.length) { P.quiz = null; toast('Đoạn văn không có từ nào trong sổ để làm bài tập.'); return; } renderReadingCard(); $('#rCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
+    case 'r-quiz-off': { const P = curP(); if (P) P.quiz = null; renderReadingCard(); break; }
     case 'r-quiz-check': {
-      const Q = Read.quiz; $$('#rBody select.blank').forEach(s => { Q.answers[s.dataset.qk] = s.value; });
+      const Q = curP()?.quiz; if (!Q) return; $$('#rBody select.blank').forEach(s => { Q.answers[s.dataset.qk] = s.value; });
       Q.checked = true; Q.score = Q.items.filter(it => normAns(Q.answers[it.k] || '') === normAns(it.word)).length;
-      renderReading(); logPractice('reading'); break;
+      renderReadingCard(); logPractice('reading'); break;
     }
-    case 'r-custom': {
-      const text = ($('#rCustom')?.value || '').trim(); Read.custom = text;
-      if (!text) { toast('Hãy dán một đoạn văn tiếng Anh'); return; }
-      const sentences = splitSentences(text);
-      const ids = wordPool().filter(w => wordRegex(w.word).test(text)).map(w => w.id);
-      Read.customOut = { sentences, ids }; renderReading(); break;
+    case 'r-goq': $('#rComp')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
+    case 'r-ans': {
+      const P = curP(); if (!P?.comp || P.comp.checked) return;
+      P.comp.answers[+el.dataset.q] = +el.dataset.k;
+      $$(`#rComp .rq-opt[data-q="${el.dataset.q}"]`).forEach(b => b.classList.toggle('on', b === el)); break;
     }
+    case 'r-comp-check': {
+      const P = curP(); if (!P?.comp) return;
+      const miss = P.questions.findIndex((q, i) => P.comp.answers[i] === undefined);
+      if (miss >= 0) { toast(`Bạn chưa chọn đáp án cho câu ${miss + 1}`); return; }
+      P.comp.checked = true; const y = scrollY; renderReadingCard(); scrollTo(0, y); logPractice('reading'); break;
+    }
+    case 'r-comp-again': { const P = curP(); if (P) P.comp = null; const y = scrollY; renderReadingCard(); scrollTo(0, y); break; }
+    case 'r-copy': {
+      const P = curP(); if (!P) return;
+      const t = (P.kind === 'ai' ? P.title + '\n\n' : '') + P.sentences.map(s => s.en).join(' ');
+      navigator.clipboard?.writeText(t).then(() => toast('Đã sao chép đoạn văn', 'success'), () => toast('Không sao chép được', 'error')); break;
+    }
+    case 'r-custom': analyzeCustom(); break;
+    case 'r-edit': Read.editing = true; renderReading(); $('#rCustom')?.focus(); break;
+    case 'r-edit-cancel': Read.editing = false; renderReading(); break;
+    case 'r-new': Read.custom = ''; Read.customOut = null; Read.editing = false; renderReading(); $('#rCustom')?.focus(); break;
+    case 'r-clear': Read.custom = ''; { const t = $('#rCustom'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); t.focus(); } } break;
+    case 'r-clip': {
+      if (!navigator.clipboard?.readText) { toast('Trình duyệt không cho đọc bộ nhớ tạm – hãy bấm vào ô rồi dán (Ctrl+V / giữ ngón tay → Dán).'); $('#rCustom')?.focus(); return; }
+      navigator.clipboard.readText().then(txt => {
+        if (!txt.trim()) { toast('Bộ nhớ tạm đang trống'); return; }
+        const t = $('#rCustom'); if (!t) return;
+        t.value = (t.value.trim() ? t.value.trimEnd() + '\n\n' : '') + txt.trim(); t.dispatchEvent(new Event('input'));
+      }, () => { toast('Chưa được phép đọc bộ nhớ tạm – hãy bấm vào ô rồi dán (Ctrl+V / giữ ngón tay → Dán).'); $('#rCustom')?.focus(); });
+      break;
+    }
+    case 'r-addword': $('#rPop')?.classList.add('hidden'); openEditor(null, el.dataset.w); break;
     case 'r-detail': openDetail(el.dataset.wid); break;
     // Trò chơi
     case 'g-hub': stopGame(); Games.cur = null; Games.st = null; renderGames(); break;
@@ -1362,13 +1619,14 @@ document.addEventListener('click', e => {
   if (gm) { startGame(gm.dataset.game); return; }
   const l = t.closest('[data-l]');
   if (l) { learnAction(l.dataset.l, l); return; }
-  // Đọc hiểu: chạm vào từ được tô màu → xem nghĩa; chạm vào câu → nghe câu đó
+  // Đọc hiểu: chạm vào từ được tô màu → xem nghĩa; chạm vào từ khác → nghe / thêm vào sổ; nút trong khung → nghe cả câu
   if (current === 'reading') {
-    const mk = t.closest('mark.tw');
-    if (mk && !Read.quiz) { showWordPop(mk); return; }
+    const quiz = curP()?.quiz;
+    const mk = t.closest('#rBody mark.tw');
+    if (mk && !quiz) { showWordPop(mk); return; }
+    const wd = t.closest('#rBody .wd');
+    if (wd && !quiz) { showFreeWordPop(wd); return; }
     if (!t.closest('#rPop')) $('#rPop')?.classList.add('hidden');
-    const rs = t.closest('#rBody .rs');
-    if (rs && !Read.quiz && !t.closest('button')) { const i = +rs.dataset.ri; Reader.play([readSentences()[i]], k => setSpeaking(k < 0 ? -1 : i)); }
   }
 });
 document.addEventListener('keydown', e => {

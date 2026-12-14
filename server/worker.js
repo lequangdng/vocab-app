@@ -8,6 +8,7 @@ export default {
     return handle(req, {
       env: name => String(env[name] ?? '').trim(),
       db: createDB(env.DB),
+      d1: env.DB,
       next: () => env.ASSETS.fetch(req),
       ctx
     });

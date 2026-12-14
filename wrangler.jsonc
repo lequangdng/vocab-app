@@ -3,7 +3,7 @@
 //   - Mọi yêu cầu đi qua server/worker.js (cổng kiểm tra người dùng) trước, rồi mới tới các file trong dist/.
 //   - Danh sách người dùng lưu trong cơ sở dữ liệu D1 tên "vocabnote" (binding DB). Lần deploy đầu tiên Cloudflare
 //     tự tạo cơ sở dữ liệu này (không cần ghi database_id), các lần sau tự dùng lại.
-//   - Biến GOOGLE_CLIENT_ID, ADMIN_EMAILS, CONTACT_EMAIL, CONTACT_ZALO khai báo trên trang Cloudflare
+//   - Biến GOOGLE_CLIENT_ID, ADMIN_EMAILS, CONTACT_EMAIL, CONTACT_ZALO (và secret ANTHROPIC_API_KEY để bật AI viết truyện) khai báo trên trang Cloudflare
 //     (Workers & Pages → vocab-app → Settings → Variables and Secrets); "keep_vars" giữ chúng khi deploy.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
