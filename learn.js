@@ -1175,7 +1175,7 @@ function helpHTML() {
 
   <section class="card"><h3>🚀 Bắt đầu trong 3 bước</h3>
     <ol class="steps big">
-      <li><b>Kết nối.</b> Mở ứng dụng, đăng nhập Google. Ở màn hình kết nối: chọn file <b>mã kết nối</b> (do người quản lý ứng dụng gửi), bấm <b>Đưa mã này vào ô kết nối</b>, rồi <b>Kết nối &amp; tải dữ liệu</b>. Trong cửa sổ Google nhớ <b>tích ô Google Drive</b>.</li>
+      <li><b>Kết nối.</b> Mở ứng dụng, đăng nhập bằng tài khoản Google đã được cấp quyền, rồi bấm <b>Kết nối Google Drive</b>. Trong cửa sổ Google nhớ <b>tích ô Google Drive</b>.</li>
       <li><b>Thêm từ.</b> Bấm <b>+ Thêm từ</b>, gõ từ, bấm <b>Tra từ điển</b> rồi <b>Điền tự động</b>: nghĩa, phiên âm, ví dụ được điền sẵn. Sửa lại theo ý bạn rồi bấm <b>Lưu</b>.</li>
       <li><b>Học mỗi ngày.</b> Vào <b>Học</b>, để <i>Học từ nào?</i> là <b>Đến hạn ôn + từ mới</b> rồi chọn <b>Thẻ ghi nhớ</b>. Ứng dụng tự biết hôm nay bạn cần ôn từ nào.</li>
     </ol>
@@ -1234,10 +1234,9 @@ function helpHTML() {
     <details open><summary>Dữ liệu của tôi nằm ở đâu?</summary>
       <p>Trong <b>một file duy nhất</b> trên Google Drive của bạn: <code>Vocab-app-folder › vocab-data.json</code>. Mọi thay đổi tự đồng bộ; máy tính và điện thoại dùng chung file này. Mất mạng vẫn học được, có mạng lại sẽ tự đồng bộ. Người khác (kể cả người tạo ứng dụng) không xem được dữ liệu của bạn.</p></details>
     <details><summary>Dùng trên máy mới hoặc điện thoại</summary>
-      <p>Mở ứng dụng trên máy mới, đăng nhập đúng tài khoản Google, chọn file <b>mã kết nối</b> rồi bấm <b>Kết nối &amp; tải dữ liệu</b>. Toàn bộ sổ từ sẽ hiện ra.</p></details>
+      <p>Mở ứng dụng trên máy mới, đăng nhập đúng tài khoản Google rồi bấm <b>Kết nối Google Drive</b>. Toàn bộ sổ từ sẽ hiện ra.</p></details>
     <details><summary>Dùng máy tính công cộng</summary>
-      <p>Học xong, vào <b>Cài đặt</b> bấm <b>Đăng xuất &amp; xoá dữ liệu trên máy này</b>. Dữ liệu trên Drive vẫn còn nguyên. Đừng để lại file mã kết nối trên máy người khác.</p></details>
-    <details><summary>Dành cho người quản lý: tạo mã kết nối (Google OAuth Client ID)</summary>${cidGuideHTML()}</details>
+      <p>Học xong, vào <b>Cài đặt</b> bấm <b>Đăng xuất &amp; xoá dữ liệu trên máy này</b>. Dữ liệu trên Drive vẫn còn nguyên.</p></details>
   </section>
 
   <section class="card"><h3>⌨️ Phím tắt trên máy tính</h3>

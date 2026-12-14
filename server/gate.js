@@ -3,8 +3,10 @@
 //   (a) người dùng phải đăng nhập Google bằng đúng Client ID của chủ ứng dụng (kiểm tra chữ ký số của Google);
 //   (b) email phải nằm trong danh sách do quản trị viên cho phép (lưu trên server, quản lý tại /admin).
 // Chưa đạt → không nhận được mã ứng dụng, chỉ thấy trang đăng nhập / thông báo liên hệ.
+// Mã kết nối Google (Client ID): mặc định lấy từ biến GOOGLE_CLIENT_ID; quản trị viên có thể đặt mã khác tại /admin
+// (lưu trong D1, khoá 'client_id'). Ứng dụng chỉ nhận mã qua /api/session sau khi người dùng đã qua (a) và (b).
 import { verifyGoogleIdToken } from './jwt.js';
-import { COOKIE, getCookie, readSession, signSession, setCookieHeader, clearCookieHeader, sha256hex } from './session.js';
+import { COOKIE, getCookie, readSession, signSession, setCookieHeader, clearCookieHeader } from './session.js';
 import { normEmail, validEmail } from './db-d1.js';
 import { loginPage, setupPage, adminPage } from './pages.js';
 
@@ -13,7 +15,8 @@ export const PUBLIC_FILES = ['/icons/', '/manifest.webmanifest', '/favicon.ico']
 
 function cfg(env) {
   return {
-    clientId: env('GOOGLE_CLIENT_ID'),
+    envClientId: env('GOOGLE_CLIENT_ID'),
+    clientId: '',                                   // mã đang dùng (gán trong handle(): mã quản trị viên đặt hoặc mã mặc định)
     admins: env('ADMIN_EMAILS').split(/[\s,;]+/).map(normEmail).filter(Boolean),
     // Thông tin liên hệ hiện cho người chưa đăng ký: khai báo trong biến CONTACT_EMAIL, CONTACT_ZALO của Worker
     contact: { email: env('CONTACT_EMAIL'), zalo: env('CONTACT_ZALO') },
@@ -25,6 +28,8 @@ const html = (body, status = 200, headers = {}) => new Response(body, { status, 
 const redirect = (to, headers = {}) => new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', ...headers } });
 const wantsHTML = req => req.method === 'GET' && (req.headers.get('accept') || '').includes('text/html');
 const sameOrigin = (req, url) => req.headers.get('origin') === url.origin;
+export const validClientId = v => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/i.test(String(v || ''));
+const maskClientId = v => v ? v.split('-')[0].slice(0, 4) + '••••••••' + v.split('.')[0].slice(-4) + '.apps.googleusercontent.com' : '(chưa có)';
 const safeNext = n => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/login') && !n.startsWith('/api/')) ? n : '/';
 
 async function access(db, email, C) {
@@ -65,10 +70,11 @@ export async function handle(req, { env, db, next, ctx }) {
   const secure = url.protocol === 'https:';
   if (['localhost', '127.0.0.1'].includes(url.hostname) && env('GATE_JWKS_URL')) C.jwksUrl = env('GATE_JWKS_URL');
 
-  const missing = [!C.clientId && 'GOOGLE_CLIENT_ID', !C.admins.length && 'ADMIN_EMAILS'].filter(Boolean);
-  if (missing.length) return wantsHTML(req) ? html(setupPage(missing), 503) : json({ error: 'not_configured', missing }, 503);
-
+  if (!C.admins.length) return wantsHTML(req) ? html(setupPage(['ADMIN_EMAILS']), 503) : json({ error: 'not_configured', missing: ['ADMIN_EMAILS'] }, 503);
   const secret = await db.getSecret();
+  let custom = await db.getConfig('client_id').catch(() => '');
+  C.clientId = validClientId(custom) ? custom : C.envClientId;
+  if (!C.clientId) return wantsHTML(req) ? html(setupPage(['GOOGLE_CLIENT_ID']), 503) : json({ error: 'not_configured', missing: ['GOOGLE_CLIENT_ID'] }, 503);
 
   // ---------- Trang công khai: đăng nhập / đăng xuất ----------
   if (p === '/login') {
@@ -80,7 +86,7 @@ export async function handle(req, { env, db, next, ctx }) {
     let body = {};
     try { body = await req.json(); } catch { /* ignore */ }
     let tok;
-    try { tok = await verifyGoogleIdToken(body.credential, { clientId: C.clientId, jwksUrl: C.jwksUrl }); }
+    try { tok = await verifyGoogleIdToken(body.credential, { clientId: [C.clientId, C.envClientId], jwksUrl: C.jwksUrl }); }
     catch (e) { return json({ ok: false, code: 'invalid', message: 'Không xác minh được đăng nhập Google (' + e.message + '). Hãy thử lại.' }, 401); }
     const email = normEmail(tok.email);
     const a = await access(db, email, C);
@@ -109,13 +115,13 @@ export async function handle(req, { env, db, next, ctx }) {
       const u = await db.getUser(S.email);
       if (u && !(u.lastSeen > Date.now() - 6 * 3600e3)) await db.putUser({ ...u, lastSeen: Date.now() }).catch(() => {});
     }
-    return json({ email: S.email, name: S.name || '', isAdmin: a === 'admin', cidHash: await sha256hex(C.clientId), contact: C.contact });
+    return json({ email: S.email, name: S.name || '', isAdmin: a === 'admin', clientId: C.clientId, contact: C.contact });
   }
 
   if (p.startsWith('/vdict/') && req.method === 'GET') return vdict(url, ctx);
 
   // ---------- Trang quản trị (chỉ quản trị viên) ----------
-  if (p === '/admin' || p === '/admin/') return a === 'admin' ? html(adminPage({ email: S.email })) : redirect('/');
+  if (p === '/admin' || p === '/admin/') return a === 'admin' ? html(adminPage({ email: S.email, origin: url.origin })) : redirect('/');
   if (p.startsWith('/api/admin/')) {
     if (a !== 'admin') return json({ message: 'Chỉ quản trị viên mới dùng được chức năng này' }, 403);
     const data = async () => {
@@ -132,6 +138,36 @@ export async function handle(req, { env, db, next, ctx }) {
         return json({ app: 'VocabNote', kind: 'users', exportedAt: new Date().toISOString(), ...d }, 200, { 'content-disposition': `attachment; filename="vocabnote-nguoi-dung-${day}.json"` });
       }
       return json(d);
+    }
+    // Mã kết nối Google: xem (mặc định chỉ hiện dạng che), đổi (phải kèm đăng nhập Google thành công bằng mã mới), khôi phục mặc định
+    if (p === '/api/admin/client') {
+      const info = async () => {
+        let meta = {}; try { meta = JSON.parse(await db.getConfig('client_id_meta') || '{}'); } catch { /* ignore */ }
+        const source = custom && C.clientId === custom ? 'admin' : 'env';
+        return { masked: maskClientId(C.clientId), source, envSet: !!C.envClientId, at: source === 'admin' ? meta.at || 0 : 0, by: source === 'admin' ? meta.by || '' : '' };
+      };
+      if (req.method === 'GET') return json({ ...(await info()), ...(url.searchParams.has('reveal') ? { clientId: C.clientId } : {}) });
+      if (req.method !== 'POST' || !sameOrigin(req, url)) return json({ message: 'Yêu cầu không hợp lệ' }, 400);
+      let b = {};
+      try { b = await req.json(); } catch { /* ignore */ }
+      if (b.reset) {
+        if (!C.envClientId) return json({ message: 'Máy chủ chưa có mã mặc định (biến GOOGLE_CLIENT_ID) nên không thể bỏ mã hiện tại' }, 400);
+        await db.setConfig('client_id', ''); await db.setConfig('client_id_meta', '');
+        C.clientId = C.envClientId; custom = '';
+        return json({ ok: true, message: 'Đã dùng lại mã mặc định của máy chủ', data: await info() });
+      }
+      const id = String(b.clientId || '').trim();
+      if (!validClientId(id)) return json({ message: 'Mã chưa đúng dạng …apps.googleusercontent.com' }, 400);
+      // Chỉ lưu khi quản trị viên đã đăng nhập Google được bằng chính mã mới → mã thật sự dùng được trên địa chỉ này,
+      // tránh lưu nhầm mã làm mọi người (kể cả quản trị viên) không đăng nhập được.
+      let tok;
+      try { tok = await verifyGoogleIdToken(b.credential, { clientId: id, jwksUrl: C.jwksUrl }); }
+      catch (e) { return json({ message: 'Chưa xác nhận được mã mới (' + e.message + '). Hãy đăng nhập Google bằng nút của bước xác nhận.' }, 400); }
+      if (normEmail(tok.email) !== S.email) return json({ message: 'Hãy xác nhận bằng chính tài khoản quản trị đang đăng nhập (' + S.email + ')' }, 400);
+      await db.setConfig('client_id', id);
+      await db.setConfig('client_id_meta', JSON.stringify({ at: Date.now(), by: S.email }));
+      C.clientId = custom = id;
+      return json({ ok: true, message: 'Đã lưu mã kết nối mới. Người dùng sẽ nhận mã mới khi mở lại ứng dụng.', data: await info() });
     }
     if (p === '/api/admin/import' && req.method === 'POST') {
       // Nhập danh sách người dùng (file đã tải về từ trang quản trị). Không xoá ai đang có.

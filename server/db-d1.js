@@ -1,7 +1,7 @@
 // Danh sách người dùng được phép, lưu trong Cloudflare D1 (cơ sở dữ liệu SQL nhỏ, nằm trên server Cloudflare).
 //   users    → email, name, note, status ('active' | 'blocked'), added_at, added_by, last_seen
 //   requests → người chưa đăng ký đã thử đăng nhập: email, name, at, first, count
-//   config   → khoá bí mật ký phiếu vào cửa (tự tạo lần đầu)
+//   config   → khoá bí mật ký phiếu vào cửa (tự tạo lần đầu); mã kết nối Google (client_id) do quản trị viên đặt
 // Bảng được tự tạo khi chạy lần đầu, không cần bước khởi tạo riêng.
 export const normEmail = e => String(e || '').trim().toLowerCase();
 export const validEmail = e => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(e);
@@ -18,11 +18,11 @@ const toReq = r => r && { email: r.email, name: r.name || '', at: r.at || 0, fir
 
 // Bộ nhớ đệm ngắn (60 giây) để mỗi lần mở trang không phải đọc cơ sở dữ liệu; thay đổi của quản trị viên có hiệu lực trong ~1 phút.
 const TTL = 60e3;
-let shared = null;   // { d1, ready, cache, secret } – dùng lại giữa các yêu cầu trong cùng một tiến trình
+let shared = null;   // { d1, ready, cache, secret, conf } – dùng lại giữa các yêu cầu trong cùng một tiến trình
 
 export function createDB(d1) {
   if (!d1) throw new Error('Chưa gắn cơ sở dữ liệu D1 (binding DB) cho Worker');
-  if (!shared || shared.d1 !== d1) shared = { d1, ready: null, cache: new Map(), secret: '' };
+  if (!shared || shared.d1 !== d1) shared = { d1, ready: null, cache: new Map(), secret: '', conf: new Map() };
   const S = shared;
   const ready = () => (S.ready ||= d1.batch(SCHEMA.map(q => d1.prepare(q))).catch(e => { S.ready = null; throw e; }));
   const q = async (sql, ...args) => { await ready(); return d1.prepare(sql).bind(...args); };
@@ -37,6 +37,22 @@ export function createDB(d1) {
         row = await (await q(`SELECT value FROM config WHERE key = 'secret'`)).first();
       }
       return (S.secret = row.value);
+    },
+    // Giá trị cấu hình khác (vd 'client_id'). Không cho đọc/ghi khoá bí mật qua đây.
+    async getConfig(key) {
+      if (key === 'secret') throw new Error('config key');
+      const c = S.conf.get(key);
+      if (c && c.t > Date.now() - TTL) return c.v;
+      const row = await (await q(`SELECT value FROM config WHERE key = ?`, key)).first();
+      const v = row?.value || '';
+      S.conf.set(key, { v, t: Date.now() });
+      return v;
+    },
+    async setConfig(key, value) {
+      if (key === 'secret') throw new Error('config key');
+      if (value) await (await q(`INSERT INTO config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, String(value))).run();
+      else await (await q(`DELETE FROM config WHERE key = ?`, key)).run();
+      S.conf.set(key, { v: value ? String(value) : '', t: Date.now() });
     },
     async getUser(email) {
       email = normEmail(email);

@@ -86,7 +86,7 @@ export function setupPage(missing) {
 <p class="muted small">Xem hướng dẫn trong README của ứng dụng (mục “Cổng kiểm tra người dùng trên server”).</p></div></div></body></html>`;
 }
 
-export function adminPage({ email }) {
+export function adminPage({ email, origin }) {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quản trị người dùng · VocabNote</title><link rel="icon" href="/icons/icon.svg"><meta name="robots" content="noindex">
 <style>${BASE_CSS}
@@ -119,6 +119,15 @@ textarea{min-height:76px;resize:vertical}
 .imp textarea{min-height:110px;font:12px/1.4 ui-monospace,Consolas,monospace}
 .imp details{margin-top:8px}.imp summary{cursor:pointer;font-weight:600;font-size:14px}
 .imp ol{margin:6px 0 0;padding-left:20px}
+.cid-cur{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--surface-2);font:13px/1.4 ui-monospace,Consolas,monospace;word-break:break-all}
+.cid-cur code{flex:1;min-width:200px}
+.cid-cur .btn{font:600 13px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.cid-new{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:12px}
+#cidTest{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px dashed var(--primary);background:var(--primary-soft);display:none}
+#cidTest.show{display:block}
+#cidTest .gb{min-height:44px;margin-top:8px}
+.warnbox{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--warn-soft);font-size:13px;line-height:1.55}
+.guide ol,.guide ul{margin:4px 0 8px;padding-left:20px;font-size:14px}.guide h4{margin:12px 0 4px;font-size:14px}
 @media (max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}.add{grid-template-columns:1fr}
   .tbl thead{display:none}.tbl tr{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px 0;border-bottom:1px solid var(--border)}
   .tbl td{border:0;padding:2px 0}.tbl td.acts-c{grid-column:1/-1}.acts{justify-content:flex-start}.tbl td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12px}}
@@ -135,6 +144,25 @@ textarea{min-height:76px;resize:vertical}
   <section class="card"><h2>Danh sách người dùng</h2>
     <div class="toolbar"><input type="search" id="q" placeholder="Tìm email hoặc ghi chú…"><span class="small muted" id="count"></span></div>
     <table class="tbl"><thead><tr><th>Email</th><th>Ghi chú</th><th>Trạng thái</th><th>Ngày thêm</th><th>Lần mở gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></section>
+  <section class="card" id="cidBox"><h2>Mã kết nối Google (Client ID)</h2>
+    <p class="note">Mã này dùng để đăng nhập Google và kết nối Google Drive. Người dùng <b>không cần nhập</b>: sau khi đăng nhập và được duyệt, ứng dụng tự nhận mã từ máy chủ. Chỉ quản trị viên xem và đổi được mã tại đây.</p>
+    <div class="cid-cur"><code id="cidShow">…</code><button class="btn sm" id="cidEye">Hiện mã</button><button class="btn sm" id="cidCopy">Sao chép</button></div>
+    <p class="note" id="cidSrc"></p>
+    <details><summary><b>Đổi mã kết nối</b></summary>
+      <div class="cid-new"><input type="text" id="cidNew" placeholder="1234567890-xxxx.apps.googleusercontent.com" spellcheck="false" autocomplete="off"><button class="btn primary" id="cidCheck">Kiểm tra mã</button></div>
+      <div id="cidTest"><b>Bước xác nhận:</b> đăng nhập Google bằng chính tài khoản quản trị của bạn qua nút dưới đây (nút này dùng <b>mã mới</b>). Đăng nhập được nghĩa là mã đúng và đã khai báo địa chỉ <code>${esc(origin)}</code>, khi đó mã mới mới được lưu.
+        <div class="gb" id="cidGbtn"></div><div class="small" id="cidTestMsg"></div></div>
+      <div class="warnbox">⚠️ Chỉ đổi khi thật cần. Quyền Google Drive của ứng dụng (drive.file) gắn với <b>dự án Google Cloud</b>: nếu mã mới thuộc <b>dự án khác</b>, ứng dụng sẽ không thấy file dữ liệu cũ trong Drive của người dùng và sẽ tạo file mới. Nên tạo thêm Client ID trong <b>cùng dự án</b> cũ.</div>
+      <div style="margin-top:10px" id="cidResetWrap"><button class="btn sm danger" id="cidReset">Dùng lại mã mặc định của máy chủ</button></div>
+    </details>
+    <details class="guide"><summary><b>Hướng dẫn tạo mã trong Google Cloud</b></summary>
+      <ol><li>Mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, chọn (hoặc tạo) dự án.</li>
+        <li><b>APIs &amp; Services → Library</b>: bật <b>Google Drive API</b>.</li>
+        <li><b>OAuth consent screen</b> (Google Auth Platform): loại <b>External</b>; ở <b>Data Access</b> thêm quyền <code>drive.file</code>, <code>openid</code>, <code>userinfo.email</code>, <code>userinfo.profile</code>; ở <b>Audience</b> thêm Test users hoặc bấm <b>Publish app</b>.</li>
+        <li><b>Clients → Create client</b> → loại <b>Web application</b>. Ô <b>Authorized JavaScript origins</b> nhập đúng <code>${esc(origin)}</code> (không có dấu / ở cuối). Ô redirect URIs để trống.</li>
+        <li>Sao chép Client ID, dán vào ô <b>Đổi mã kết nối</b> ở trên. Không cần và không bao giờ dán <i>Client secret</i>.</li>
+        <li>Mã mới có thể cần 5 phút đến vài giờ để Google kích hoạt.</li></ol></details>
+  </section>
   <section class="card imp"><h2>Sao lưu &amp; chuyển danh sách người dùng</h2>
     <div class="toolbar"><a class="btn sm" href="/api/admin/data?download=1">Tải danh sách về máy (JSON)</a>
       <label class="btn sm">Nhập từ file…<input type="file" id="impFile" accept=".json,application/json" hidden></label></div>
@@ -200,6 +228,48 @@ async function importText(text) {
 $('#impBtn').onclick = () => { const t = $('#impText').value.trim(); if (!t) { toast('Hãy dán nội dung danh sách vào ô trước'); $('#impText').focus(); return; } importText(t); };
 $('#impFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importText(await f.text()); };
 $('#logout').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.replace('/login?logout=1'); };
+// ---------- Mã kết nối Google (Client ID) ----------
+let CID = null, cidShown = false, gisP = null;
+const validCid = v => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/i.test(v);
+async function loadCid(reveal) {
+  const r = await fetch('/api/admin/client' + (reveal ? '?reveal=1' : ''), { cache: 'no-store' });
+  if (!r.ok) return;
+  CID = await r.json(); cidShown = !!reveal; renderCid();
+}
+function renderCid() {
+  $('#cidShow').textContent = cidShown && CID.clientId ? CID.clientId : CID.masked;
+  $('#cidEye').textContent = cidShown ? 'Ẩn mã' : 'Hiện mã';
+  $('#cidSrc').innerHTML = CID.source === 'admin'
+    ? 'Đang dùng mã do quản trị viên đặt' + (CID.by ? ' (' + esc(CID.by) + (CID.at ? ', ' + fmt(CID.at) : '') + ')' : '') + '.'
+    : 'Đang dùng mã mặc định của máy chủ (biến <code>GOOGLE_CLIENT_ID</code> của Worker).';
+  $('#cidResetWrap').style.display = CID.source === 'admin' && CID.envSet ? '' : 'none';
+}
+$('#cidEye').onclick = () => cidShown ? (cidShown = false, renderCid()) : loadCid(true);
+$('#cidCopy').onclick = async () => { const r = await fetch('/api/admin/client?reveal=1', { cache: 'no-store' }); const j = await r.json().catch(() => ({})); if (j.clientId) navigator.clipboard?.writeText(j.clientId).then(() => toast('Đã sao chép mã kết nối'), () => toast('Không sao chép được')); };
+const gis = () => gisP ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = () => { gisP = null; rej(new Error('Không tải được thư viện Google')); }; document.head.appendChild(s); });
+$('#cidCheck').onclick = async () => {
+  const v = $('#cidNew').value.trim();
+  if (!validCid(v)) { toast('Mã chưa đúng dạng 1234567890-xxxx.apps.googleusercontent.com'); $('#cidNew').focus(); return; }
+  if (CID && v === CID.clientId) { toast('Đây là mã đang dùng'); return; }
+  try { await gis(); } catch (e) { toast(e.message); return; }
+  $('#cidTest').classList.add('show'); $('#cidTestMsg').textContent = ''; $('#cidGbtn').innerHTML = '';
+  google.accounts.id.initialize({ client_id: v, ux_mode: 'popup', auto_select: false, context: 'signin', callback: async res => {
+    $('#cidTestMsg').textContent = 'Đang lưu…';
+    const r = await fetch('/api/admin/client', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: v, credential: res.credential }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('#cidTestMsg').textContent = j.message || ('Lỗi ' + r.status); return; }
+    toast(j.message || 'Đã lưu mã mới'); $('#cidNew').value = ''; $('#cidTest').classList.remove('show'); CID = j.data; cidShown = false; renderCid();
+  } });
+  google.accounts.id.renderButton($('#cidGbtn'), { theme: 'outline', size: 'large', text: 'continue_with', locale: 'vi' });
+  $('#cidTestMsg').textContent = 'Nếu nút không hiện hoặc Google báo lỗi (invalid_client, origin_mismatch…), mã chưa dùng được: kiểm tra lại mã và địa chỉ trang trong Google Cloud.';
+};
+$('#cidReset').onclick = async () => {
+  if (!confirm('Bỏ mã do quản trị viên đặt và dùng lại mã mặc định của máy chủ (biến GOOGLE_CLIENT_ID)?')) return;
+  const r = await fetch('/api/admin/client', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reset: true }) });
+  const j = await r.json().catch(() => ({}));
+  toast(j.message || ('Lỗi ' + r.status)); if (r.ok) { CID = j.data; cidShown = false; renderCid(); }
+};
+loadCid(false);
 load();
 </script></body></html>`;
 }

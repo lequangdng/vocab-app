@@ -16,14 +16,11 @@
 - Nếu Drive lỡ có nhiều file `vocab-data.json` (ví dụ do 2 máy kết nối cùng lúc), ứng dụng tự gộp vào file cũ nhất rồi chuyển các file thừa vào thùng rác.
 
 ## Khi mở ứng dụng
-Mỗi lần mở, màn hình kết nối hiện lên gồm 2 bước:
-1. **Mã kết nối** (Google OAuth Client ID): ứng dụng đọc mã từ **file Client ID** trên máy (xem bên dưới) và hiển thị ở dạng ẩn `••••`. Bấm **Đưa mã này vào ô kết nối**.
-2. **Kết nối file dữ liệu trên Google Drive**:
-   - Chọn **Tiếp tục với <email đã dùng>** hoặc **Dùng tài khoản Google khác**.
-   - Bấm **Kết nối & tải dữ liệu**. Ứng dụng tìm thư mục `Vocab-app-folder` và file `vocab-data.json` trong Drive của tài khoản đó: **đã có** thì tải lên để dùng, **chưa có** thì tự tạo mới. Thông báo sau khi kết nối cho biết đã *tạo mới* hay đã *tải* bao nhiêu từ.
-   - Khi đổi sang tài khoản khác, ứng dụng hỏi xác nhận và **không trộn** từ vựng của tài khoản cũ vào tài khoản mới. Dữ liệu của tài khoản cũ vẫn nằm nguyên trên Drive của tài khoản đó.
-
-Màn hình kết nối được giữ ngắn gọn: trên màn hình này mã Client ID được gọi là **mã kết nối**. Hướng dẫn tạo Client ID nằm trong trang **Hướng dẫn** của ứng dụng.
+Người dùng đăng nhập bằng tài khoản Google đã được cấp quyền, rồi màn hình kết nối hiện lên chỉ với **1 nút: Kết nối Google Drive**.
+- Màn hình hiện tài khoản đang đăng nhập (kèm liên kết *Đổi tài khoản* và *Quản trị* cho quản trị viên).
+- Bấm **Kết nối Google Drive**. Ứng dụng tìm thư mục `Vocab-app-folder` và file `vocab-data.json` trong Drive của tài khoản đó: **đã có** thì tải về để dùng, **chưa có** thì tự tạo mới.
+- Người dùng **không cần nhập mã kết nối** (Google OAuth Client ID). Máy chủ chỉ cấp mã này cho ứng dụng sau khi đã xác minh tài khoản và thấy tài khoản nằm trong danh sách được phép. Mã chỉ giữ trong bộ nhớ của trang, không lưu trong trình duyệt hay file nào trên máy người dùng.
+- Mã kết nối chỉ được xem và đổi tại trang quản trị `/admin` (xem phần *Cổng kiểm tra người dùng* bên dưới).
 
 Ghi chú kỹ thuật: mỗi **Client ID** dùng với mỗi **tài khoản Google** ứng với đúng **1 thư mục `Vocab-app-folder`** và **1 file `vocab-data.json`**. Đổi sang Client ID khác thì ứng dụng **không thấy** file cũ (quyền `drive.file`), nên sẽ tạo thư mục và file mới.
 
@@ -32,25 +29,7 @@ Trong lúc học:
 - Có thể bấm **Đồng bộ** (nút ở góc trên, hoặc trong Cài đặt) bất cứ lúc nào.
 - Tắt tự động đồng bộ tại **Cài đặt → Tự động đồng bộ**.
 
-### File Client ID
-Client ID được lưu trong file văn bản **`vocabnote-client-id.txt`** trên máy tính hoặc điện thoại của bạn. Client ID **không** nằm trong mã nguồn trang web và **không** lưu trong trình duyệt: mỗi lần mở, mã được đọc từ file và chỉ giữ trong bộ nhớ cho tới khi đóng trang.
-
-| Thiết bị | Vị trí file | Khi mở ứng dụng |
-|---|---|---|
-| **Máy tính – Chrome / Edge** | Do bạn **chọn** khi bấm *Tạo file mới* (vd: `Documents`) | Ứng dụng nhớ file đã chọn và **tự đọc lại**. Đôi khi trình duyệt hỏi cho phép đọc (bấm *Mở file Client ID*). |
-| **Điện thoại, Firefox, Safari** | Thư mục **Tải về (Download)** | Bấm **Chọn file Client ID…** rồi chọn file này. |
-
-Các thao tác nằm trong mục **Quản lý file Client ID** (ở màn hình kết nối hoặc **Cài đặt → File Google OAuth Client ID**):
-- **Chọn file Client ID… / Chọn file khác**: dùng một file có sẵn ở bất kỳ đâu.
-- **Tạo file mới**: dán Client ID rồi lưu thành file.
-- **Sửa mã trong file**: ghi mã mới đè vào file đang dùng. Trên Chrome/Edge máy tính, mã được ghi thẳng vào file; trình duyệt khác thì tải về một file mới.
-- **Xoá file khỏi máy…** (Chrome/Edge máy tính): hiện bảng cảnh báo rằng file chứa Client ID dùng để đăng nhập sẽ bị **xoá vĩnh viễn**. Phải tích *Tôi hiểu file sẽ bị xoá vĩnh viễn* mới xoá được, và có nút **Tải bản sao rồi xoá**. Trình duyệt khác thì xoá bằng trình quản lý tệp.
-- **Quên file này**: ứng dụng không tự đọc file đó nữa, file vẫn còn trên máy.
-
-Cũng có thể mở file bằng Notepad / ứng dụng ghi chú để xem hoặc sửa. Dòng chứa `...apps.googleusercontent.com` là mã Client ID.
-Trình duyệt chỉ cho trang web biết **tên file**, không cho biết đường dẫn đầy đủ.
-
-Dùng máy công cộng: học xong bấm **Đăng xuất & xoá dữ liệu trên máy này**. Dữ liệu trên Drive vẫn nguyên. Đừng để lại file Client ID trên máy người khác.
+Dùng máy công cộng: học xong bấm **Đăng xuất & xoá dữ liệu trên máy này**. Dữ liệu trên Drive vẫn nguyên.
 
 ## Tra từ điển vdict.com
 Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. Ứng dụng hiện nội dung chính của từ trên **vdict.com** (Anh–Việt):
@@ -195,7 +174,7 @@ Mọi yêu cầu tới trang đều đi qua **Cloudflare Worker** `server/worker
 Người chưa đăng ký sẽ thấy: *"Bạn chưa đăng ký tài khoản vào ứng dụng… Vui lòng liên hệ: Email…, Zalo…"*. Yêu cầu của họ tự vào mục **Chờ duyệt** của trang quản trị.
 
 Trong ứng dụng có thêm các kiểm tra sau:
-- File Client ID phải đúng mã của chủ ứng dụng. Server chỉ gửi dấu vân tay SHA-256, không gửi Client ID.
+- Mã kết nối (Client ID) chỉ được gửi qua `/api/session` cho người đã qua (a) và (b); không có trong mã nguồn ứng dụng, không lưu trên máy người dùng.
 - Chỉ kết nối được Google Drive của chính tài khoản đã đăng nhập.
 
 Worker còn chuyển tiếp `/vdict/…` tới vdict.com cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
@@ -204,11 +183,20 @@ Worker còn chuyển tiếp `/vdict/…` tới vdict.com cho nút **Tra từ đi
 
 | Biến | Bắt buộc | Ý nghĩa |
 |---|---|---|
-| `GOOGLE_CLIENT_ID` | có | Client ID của chủ ứng dụng (`xxxx.apps.googleusercontent.com`) |
+| `GOOGLE_CLIENT_ID` | có | Mã kết nối mặc định: Client ID của chủ ứng dụng (`xxxx.apps.googleusercontent.com`). Quản trị viên có thể thay bằng mã khác tại `/admin`. |
 | `ADMIN_EMAILS` | có | Email quản trị, cách nhau bằng dấu phẩy. Luôn được phép dùng và vào `/admin`. |
 | `CONTACT_EMAIL`, `CONTACT_ZALO` | nên có | Thông tin liên hệ hiện cho người chưa đăng ký. Bỏ trống thì trang ghi "liên hệ quản trị viên". |
 
 Danh sách người dùng, yêu cầu chờ duyệt và khoá ký phiên đăng nhập được lưu trong cơ sở dữ liệu **Cloudflare D1** tên `vocabnote` (tự tạo ở lần deploy đầu, các bảng tự tạo khi chạy lần đầu). Phiên đăng nhập là cookie `HttpOnly` có hạn 30 ngày. Khoá hoặc xoá một người có hiệu lực trong khoảng 1 phút.
+
+### Quản lý mã kết nối tại `/admin`
+Mục **Mã kết nối Google (Client ID)** của trang quản trị:
+- Hiện mã đang dùng ở dạng che (bấm **Hiện mã** / **Sao chép** khi cần) và cho biết mã lấy từ biến `GOOGLE_CLIENT_ID` hay do quản trị viên đặt.
+- **Đổi mã kết nối**: dán mã mới → **Kiểm tra mã** → đăng nhập Google bằng chính tài khoản quản trị qua nút dùng mã mới. Chỉ khi đăng nhập thành công (mã đúng và đã khai báo địa chỉ trang trong *Authorized JavaScript origins*) máy chủ mới lưu mã mới vào D1, nhờ vậy không thể lưu nhầm một mã làm mọi người không đăng nhập được.
+- **Dùng lại mã mặc định của máy chủ**: bỏ mã đã đặt, quay về biến `GOOGLE_CLIENT_ID`.
+- Khẩn cấp (vd không vào được `/admin`): Cloudflare → **Storage & Databases → D1 → vocabnote → Console**, chạy `DELETE FROM config WHERE key IN ('client_id','client_id_meta');` để quay về mã mặc định.
+
+Lưu ý: Client ID không phải mật khẩu. Google luôn để lộ mã này trong cửa sổ đăng nhập. Điều bảo vệ ứng dụng là (1) Google chỉ chấp nhận mã trên các địa chỉ đã khai trong *Authorized JavaScript origins*, và (2) cổng kiểm tra chỉ cho người trong danh sách vào ứng dụng. Đổi sang Client ID của **dự án Google Cloud khác** thì ứng dụng không thấy file dữ liệu cũ (quyền `drive.file` gắn với dự án), nên hãy tạo mã mới trong cùng dự án.
 
 Trang `/admin` có mục **Sao lưu & chuyển danh sách người dùng**: tải danh sách về máy (JSON) để sao lưu, nhập lại từ file hoặc dán nội dung file. Nhập chỉ thêm hoặc cập nhật, không xoá ai.
 
@@ -235,7 +223,7 @@ Mỗi lần đẩy code lên nhánh `main`, Cloudflare tự build và deploy l�
 3. Vào **Credentials → Create credentials → OAuth client ID** và chọn loại **Web application**:
    - **Authorized JavaScript origins** (ô trên): thêm địa chỉ site, ví dụ `https://sotaytuvung.io.vn`. Không có dấu `/` ở cuối. Thêm cả `http://localhost:8000` (và `http://localhost:8787` nếu chạy `npm run dev`) khi chạy thử trên máy.
    - **Authorized redirect URIs** (ô dưới): **để trống**.
-4. Copy Client ID (dạng `xxxx.apps.googleusercontent.com`). Mở ứng dụng → **Tạo file mới** → dán mã → lưu thành file. Trên điện thoại, có thể chép file `vocabnote-client-id.txt` từ máy tính sang (Zalo, email, cáp USB…) rồi chọn file đó.
+4. Copy Client ID (dạng `xxxx.apps.googleusercontent.com`) và khai vào biến `GOOGLE_CLIENT_ID` của Worker, hoặc dán vào mục **Mã kết nối Google** ở trang `/admin`. Người dùng không cần làm gì thêm.
 
 > Mọi người dùng cùng một Client ID sẽ có file dữ liệu riêng trên Drive của chính họ. Quyền `drive.file` chỉ cho ứng dụng thấy các file do chính nó tạo.
 
@@ -258,7 +246,7 @@ vocab-app/
 ├── index.html, styles.css, app.js   giao diện và logic chính
 ├── visual.js                        học từ vựng qua hình ảnh & video
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
-├── config.js                        email liên hệ ở chân trang (không chứa Client ID)
+├── config.js                        cấu hình phía trình duyệt (không chứa Client ID)
 ├── server/worker.js, server/gate.js cổng kiểm tra người dùng + chuyển tiếp vdict (Cloudflare Worker)
 ├── server/                          xác minh Google ID token, phiên đăng nhập, danh sách người dùng (D1), trang đăng nhập/quản trị
 ├── wrangler.jsonc, package.json     cấu hình Cloudflare (build, file tĩnh, cơ sở dữ liệu D1)

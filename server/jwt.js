@@ -43,7 +43,8 @@ export async function verifyGoogleIdToken(token, { clientId, jwksUrl = GOOGLE_JW
   if (!ok) throw new Error('signature');
   const t = Math.floor(now / 1000);
   if (!ISSUERS.includes(payload.iss)) throw new Error('iss');
-  if (payload.aud !== clientId) throw new Error('aud');            // (a) đúng Client ID của chủ ứng dụng
+  const allowed = (Array.isArray(clientId) ? clientId : [clientId]).filter(Boolean);
+  if (!allowed.includes(payload.aud)) throw new Error('aud');       // (a) đúng Client ID của chủ ứng dụng
   if (!(payload.exp > t - 60)) throw new Error('expired');
   if (payload.iat && payload.iat > t + 300) throw new Error('iat');
   if (!payload.email || payload.email_verified === false || payload.email_verified === 'false') throw new Error('email');
