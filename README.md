@@ -31,15 +31,22 @@ Trong lúc học:
 
 Dùng máy công cộng: học xong bấm **Đăng xuất & xoá dữ liệu trên máy này**. Dữ liệu trên Drive vẫn nguyên.
 
-## Tra từ điển vdict.com
-Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. Ứng dụng hiện nội dung chính của từ trên **vdict.com** (Anh–Việt):
-- phiên âm, từ loại, nghĩa tiếng Việt kèm giải thích;
-- câu ví dụ kèm bản dịch;
-- cụm từ, thành ngữ, lưu ý sử dụng, từ đồng nghĩa và trái nghĩa.
+## Tra từ điển (vdict.com + Naver + tudien.net)
+Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. Ứng dụng tra **cùng lúc 3 từ điển Anh–Việt** rồi tổng hợp lại:
+- **vdict.com**: nghĩa kèm giải thích, câu ví dụ có bản dịch, cụm từ, lưu ý sử dụng, đồng nghĩa / trái nghĩa;
+- **Naver** (english.dict.naver.com, Anh–Việt): nghĩa theo từ loại, ví dụ ngắn có bản dịch, cụm từ chứa từ đó;
+- **tudien.net**: nghĩa Anh–Việt kèm ví dụ, định nghĩa tiếng Anh, từ đồng nghĩa, kết hợp từ (collocation).
 
-Bấm **+ Nghĩa / + Ví dụ / + Ghi chú** để chèn từng mục, hoặc **Điền tự động** để điền các ô còn trống.
+Cách tổng hợp:
+- Nghĩa được nhóm theo từ loại. Nghĩa mà nhiều trang cùng nêu (so từng ý, bỏ dấu để không lệch vì lỗi chính tả của một trang) được ghép làm một, gắn nhãn **3/3 nguồn**, **2/3 nguồn**… và xếp lên trước. Khi các trang ghi khác nhau, ưu tiên câu chữ của vdict.com, rồi Naver, rồi tudien.net.
+- Phiên âm: chọn cách ghi được nhiều trang dùng nhất. Từ loại: lấy nhóm được nhiều trang xác nhận nhất.
+- Ví dụ: gộp và bỏ trùng, ưu tiên câu có bản dịch. Đồng nghĩa: từ được nhiều trang nêu xếp trước.
+- **Điền tự động** điền các ô còn trống bằng những nghĩa được nhiều nguồn xác nhận nhất (tối đa 5).
+- Dòng **Tổng hợp từ** cho biết trang nào có kết quả (✓), trang nào không có từ này hoặc không đọc được (gạch ngang); bấm tên trang để mở trang gốc. Một trang lỗi không làm hỏng kết quả của các trang còn lại.
 
-> Trình duyệt không cho trang web đọc trực tiếp vdict.com, nên trang gọi qua đường dẫn `/vdict/…` của chính nó. Server (Cloudflare Worker, `server/gate.js`) chuyển tiếp đường dẫn này tới vdict.com. Nếu trang chạy ở nơi khác không hỗ trợ chuyển tiếp, ứng dụng hiện link mở vdict.com và dùng từ điển Anh–Anh dự phòng.
+Bấm **+ Nghĩa / + Ví dụ / + Ghi chú** để chèn từng mục.
+
+> Trình duyệt không cho trang web đọc trực tiếp các trang từ điển, nên trang gọi qua đường dẫn của chính nó: `/vdict/…`, `/dict/naver?q=…`, `/dict/tudien?q=…`. Server (Cloudflare Worker, `server/gate.js`) chuyển tiếp tới trang gốc, chỉ cho người đã đăng nhập, và giữ kết quả 1 ngày trong bộ nhớ đệm. Nếu trang chạy ở nơi khác không hỗ trợ chuyển tiếp, ứng dụng dùng từ điển Anh–Anh dự phòng.
 
 ## Phân tích ngữ pháp trong câu ví dụ
 Mỗi câu ví dụ có 3 phần: **câu tiếng Anh**, **dịch nghĩa**, **phân tích ngữ pháp**. Phần phân tích ghi các điểm ngữ pháp của từ/cụm từ trong câu: dạng từ, vị trí, cấu trúc đi kèm, thì...
@@ -138,7 +145,7 @@ Bấm nút **?** ở góc trên, hoặc vào **Hướng dẫn** (menu bên trái
 | Kiểm tra ngữ pháp | LanguageTool (api.languagetool.org) | Câu bạn kiểm tra |
 | Nhận dạng chữ viết tay | Google Input Tools | Nét chữ trên bảng viết |
 | Nói thành chữ | Dịch vụ nhận dạng giọng nói của trình duyệt (Chrome dùng của Google) | Giọng nói khi bấm micro |
-| Tra từ điển | vdict.com | Từ cần tra |
+| Tra từ điển | vdict.com, Naver (dict.naver.com), tudien.net | Từ cần tra |
 
 Các tính năng này cần có mạng. Nói thành chữ chạy tốt nhất trên Chrome và Edge; một số trình duyệt (ví dụ Firefox) không hỗ trợ. LanguageTool trả thông báo bằng tiếng Anh; ứng dụng dịch sang tiếng Việt theo loại lỗi (khoảng 30 nhóm lỗi thường gặp, các lỗi khác có giải thích chung theo nhóm).
 
@@ -177,7 +184,7 @@ Trong ứng dụng có thêm các kiểm tra sau:
 - Mã kết nối (Client ID) chỉ được gửi qua `/api/session` cho người đã qua (a) và (b); không có trong mã nguồn ứng dụng, không lưu trên máy người dùng.
 - Chỉ kết nối được Google Drive của chính tài khoản đã đăng nhập.
 
-Worker còn chuyển tiếp `/vdict/…` tới vdict.com cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
+Worker còn chuyển tiếp `/vdict/…`, `/dict/naver`, `/dict/tudien` tới vdict.com, Naver và tudien.net cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
 
 **Biến của Worker** (Cloudflare → Workers & Pages → `vocab-app` → Settings → Variables and Secrets; khai ở mục này, không phải mục *Build → Variables and secrets*):
 
@@ -236,7 +243,7 @@ Mở địa chỉ site bằng trình duyệt, rồi cài như ứng dụng:
 ```bash
 python3 dev-server.py
 ```
-Sau đó mở http://localhost:8000. `dev-server.py` có sẵn đường chuyển tiếp `/vdict/`. Khi chạy cách này, **không có cổng kiểm tra người dùng**: ứng dụng tự nhận ra không có server và chạy như v1.6.
+Sau đó mở http://localhost:8000. `dev-server.py` có sẵn các đường chuyển tiếp từ điển (`/vdict/`, `/dict/naver`, `/dict/tudien`). Khi chạy cách này, **không có cổng kiểm tra người dùng**: ứng dụng tự nhận ra không có server và chạy như v1.6.
 
 Muốn chạy thử cả cổng kiểm tra (giống trên Cloudflare): tạo file `.dev.vars` (không đưa lên GitHub) chứa `GOOGLE_CLIENT_ID=…` và `ADMIN_EMAILS=…`, rồi chạy `npm install` và `npm run dev`, mở http://localhost:8787.
 
@@ -247,11 +254,11 @@ vocab-app/
 ├── visual.js                        học từ vựng qua hình ảnh & video
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        cấu hình phía trình duyệt (không chứa Client ID)
-├── server/worker.js, server/gate.js cổng kiểm tra người dùng + chuyển tiếp vdict (Cloudflare Worker)
+├── server/worker.js, server/gate.js cổng kiểm tra người dùng + chuyển tiếp từ điển (Cloudflare Worker)
 ├── server/                          xác minh Google ID token, phiên đăng nhập, danh sách người dùng (D1), trang đăng nhập/quản trị
 ├── wrangler.jsonc, package.json     cấu hình Cloudflare (build, file tĩnh, cơ sở dữ liệu D1)
 ├── scripts/build.mjs                bước build
-├── dev-server.py                    chạy thử trên máy, có chuyển tiếp vdict
+├── dev-server.py                    chạy thử trên máy, có chuyển tiếp từ điển
 ├── sw.js, manifest.webmanifest      chạy offline, cài như app
 ├── vendor/xlsx.full.min.js          thư viện đọc/ghi Excel (SheetJS, Apache-2.0)
 └── icons/                           biểu tượng

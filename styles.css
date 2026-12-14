@@ -1109,3 +1109,15 @@ dialog.mopt-dlg{width:min(520px,calc(100% - 32px))}
 .gate-trust b{color:var(--text);font-weight:600}.gate-trust b.nw{white-space:nowrap}
 .gate-links{margin-top:-4px}
 @media (max-width:480px){.gate-card{padding:22px 18px 18px}.gate-head h2{font-size:21px}}
+
+/* ===== v1.16: tra 3 từ điển (vdict.com, Naver, tudien.net) ===== */
+.dict-loading{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:14px}
+.dict-loading .spin{width:16px;height:16px;border-radius:50%;border:2px solid color-mix(in srgb,var(--primary) 30%,transparent);border-top-color:var(--primary);animation:gateSpin .8s linear infinite;flex:none}
+.dict-srcs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.dsrc{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--muted);text-decoration:none}
+.dsrc.ok{border-color:color-mix(in srgb,var(--success) 45%,var(--border));color:var(--success);background:var(--success-soft,var(--surface))}
+.dsrc.ok::before{content:"✓ "}
+.dsrc.no{text-decoration:line-through;opacity:.7}
+.dsrc.wait{animation:pulse 1.2s ease-in-out infinite}
+.dagree{display:inline-block;font-size:11px;font-weight:600;padding:0 7px;border-radius:99px;background:var(--surface-2);color:var(--muted);vertical-align:1px;white-space:nowrap}
+.dagree.hi{background:var(--primary-soft);color:var(--primary)}
