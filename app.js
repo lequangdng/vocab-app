@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.14.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -328,8 +328,8 @@ function dictLinks(w) {
 
 /* ---------- Tra từ điển vdict.com ----------
    Trình duyệt không cho trang web đọc trực tiếp vdict.com (CORS), nên ứng dụng gọi qua
-   đường dẫn cùng tên miền "vdict/…". Trên Netlify, file _redirects chuyển tiếp đường dẫn này
-   tới https://vdict.com/… Khi chạy thử trên máy, dùng dev-server.py (cũng có sẵn đường dẫn này). */
+   đường dẫn cùng tên miền "vdict/…". Trên Cloudflare, server/gate.js chuyển tiếp đường dẫn này
+   tới https://vdict.com/… (Netlify cũ: file _redirects). Khi chạy thử trên máy, dev-server.py cũng có sẵn đường dẫn này. */
 const VDICT = 'https://vdict.com/';
 const vdictPath = w => encodeURIComponent(w.trim().replace(/\s+/g, ' ')) + ',1,0,0.html';
 const vdictUrl = w => VDICT + vdictPath(w);
@@ -664,7 +664,7 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SCOPES = DRIVE_SCOPE + ' openid email profile';
 const SCOPE_MSG = 'Bạn chưa cho phép VocabNote truy cập Google Drive (ô Google Drive trong cửa sổ Google chưa được tích). Bấm “Cấp quyền Google Drive & kết nối”, rồi trong cửa sổ Google hãy tích ô Google Drive (hoặc “Chọn tất cả”) và bấm Tiếp tục.';
 function scopeError() { const e = new Error(SCOPE_MSG); e.code = 'scope'; return e; }
-/* Cổng kiểm tra trên server (Netlify Edge Function). Khi chạy không có server (vd: dev-server.py) thì info = null. */
+/* Cổng kiểm tra trên server (Cloudflare Worker). Khi chạy không có server (vd: dev-server.py) thì info = null. */
 const AppGate = {
   info: null,              // { email, name, isAdmin, cidHash, contact }
   async load() {
@@ -1415,8 +1415,8 @@ async function doLookup() {
     panel.querySelector('[data-dclose]').onclick = () => panel.classList.add('hidden');
     return;
   }
-  // Không gọi được vdict.com (trang không chạy trên Netlify / dev-server.py) → dùng từ điển Anh–Anh dự phòng
-  await renderEnDict(panel, word, `<div class="dict-note">${icon('ext', 'sm')}Chưa đọc được vdict.com từ trang này (chỉ hoạt động khi trang chạy trên Netlify hoặc <code>dev-server.py</code>).
+  // Không gọi được vdict.com (trang không chạy trên server của ứng dụng / dev-server.py) → dùng từ điển Anh–Anh dự phòng
+  await renderEnDict(panel, word, `<div class="dict-note">${icon('ext', 'sm')}Chưa đọc được vdict.com từ trang này (chỉ hoạt động khi trang chạy trên server của ứng dụng hoặc <code>dev-server.py</code>).
     <a href="${vdictUrl(word)}" target="_blank" rel="noopener">Mở “${esc(word)}” trên vdict.com</a>. Bên dưới là từ điển Anh–Anh dự phòng.</div>`);
 }
 function renderVdict(panel, v, word) {
@@ -3119,7 +3119,7 @@ function cidGuideHTML() {
       <tr><td>Bấm kết nối mà không có gì xảy ra</td><td>Trình duyệt chặn popup</td><td>Cho phép popup cho trang <code>${esc(location.host)}</code>.</td></tr>
     </tbody></table></div>
   <h3>Lưu ý</h3>
-  <ul><li><b>Đổi địa chỉ trang:</b> Client ID gắn với <b>địa chỉ trang</b>. Nếu sau này đổi tên site Netlify, phải thêm địa chỉ mới vào <i>Authorized JavaScript origins</i>. Bạn có thể ghi cả địa chỉ cũ lẫn mới để dùng song song.</li>
+  <ul><li><b>Đổi địa chỉ trang:</b> Client ID gắn với <b>địa chỉ trang</b>. Nếu sau này đổi địa chỉ trang (tên miền), phải thêm địa chỉ mới vào <i>Authorized JavaScript origins</i>. Bạn có thể ghi cả địa chỉ cũ lẫn mới để dùng song song.</li>
     <li><b>Dùng chung Client ID:</b> một Client ID dùng chung được cho nhiều người. Mỗi người đăng nhập bằng tài khoản của mình thì dữ liệu nằm trong <b>Drive riêng của họ</b>, không ai thấy dữ liệu của người khác.</li>
     <li><b>Chi phí:</b> toàn bộ các bước trên <b>miễn phí</b>.</li>
     <li><b>Bảo mật:</b> giữ file <code>${CID_FNAME}</code> trên máy của bạn. Client ID không phải mật khẩu, nhưng vẫn không nên công khai.</li></ul>

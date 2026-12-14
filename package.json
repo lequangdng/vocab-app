@@ -1,11 +1,16 @@
 {
   "name": "vocabnote",
   "private": true,
-  "description": "VocabNote – sổ từ vựng tiếng Anh (PWA) với cổng kiểm tra người dùng trên Netlify Edge Functions",
+  "description": "VocabNote – sổ từ vựng tiếng Anh (PWA) với cổng kiểm tra người dùng trên Cloudflare Workers",
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
   }
 }

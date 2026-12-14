@@ -60,7 +60,7 @@ Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. �
 
 Bấm **+ Nghĩa / + Ví dụ / + Ghi chú** để chèn từng mục, hoặc **Điền tự động** để điền các ô còn trống.
 
-> Trình duyệt không cho trang web đọc trực tiếp vdict.com, nên trang gọi qua đường dẫn `/vdict/…` của chính nó. File **`_redirects`** (đã có sẵn) báo Netlify chuyển tiếp đường dẫn này tới vdict.com. Nếu trang chạy ở nơi khác không hỗ trợ chuyển tiếp, ứng dụng hiện link mở vdict.com và dùng từ điển Anh–Anh dự phòng.
+> Trình duyệt không cho trang web đọc trực tiếp vdict.com, nên trang gọi qua đường dẫn `/vdict/…` của chính nó. Server (Cloudflare Worker, `server/gate.js`) chuyển tiếp đường dẫn này tới vdict.com. Nếu trang chạy ở nơi khác không hỗ trợ chuyển tiếp, ứng dụng hiện link mở vdict.com và dùng từ điển Anh–Anh dự phòng.
 
 ## Phân tích ngữ pháp trong câu ví dụ
 Mỗi câu ví dụ có 3 phần: **câu tiếng Anh**, **dịch nghĩa**, **phân tích ngữ pháp**. Phần phân tích ghi các điểm ngữ pháp của từ/cụm từ trong câu: dạng từ, vị trí, cấu trúc đi kèm, thì...
@@ -187,8 +187,8 @@ Bản thu là **tạm thời**, chỉ nằm trong bộ nhớ và mất khi tải
 
 ---
 
-## Cổng kiểm tra người dùng trên server (v1.7)
-Trên Netlify, mọi yêu cầu tới trang đều đi qua **Edge Function** `netlify/edge-functions/gate.js` trước. Người dùng chỉ nhận được mã ứng dụng khi đạt cả 2 điều kiện:
+## Cổng kiểm tra người dùng trên server (v1.7, chạy trên Cloudflare từ v1.14)
+Mọi yêu cầu tới trang đều đi qua **Cloudflare Worker** `server/worker.js` → `server/gate.js` trước. Người dùng chỉ nhận được mã ứng dụng khi đạt cả 2 điều kiện:
 - **(a)** Đăng nhập Google bằng đúng **Client ID của chủ ứng dụng**. Server kiểm tra chữ ký số của Google và trường `aud` của ID token.
 - **(b)** Email nằm trong **danh sách được phép**, do quản trị viên quản lý tại trang `/admin`.
 
@@ -198,23 +198,33 @@ Trong ứng dụng có thêm các kiểm tra sau:
 - File Client ID phải đúng mã của chủ ứng dụng. Server chỉ gửi dấu vân tay SHA-256, không gửi Client ID.
 - Chỉ kết nối được Google Drive của chính tài khoản đã đăng nhập.
 
-**Biến môi trường Netlify** (Site configuration → Environment variables):
+Worker còn chuyển tiếp `/vdict/…` tới vdict.com cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
+
+**Biến của Worker** (Cloudflare → Workers & Pages → `vocabnote` → Settings → Variables and Secrets):
 
 | Biến | Bắt buộc | Ý nghĩa |
 |---|---|---|
 | `GOOGLE_CLIENT_ID` | có | Client ID của chủ ứng dụng (`xxxx.apps.googleusercontent.com`) |
 | `ADMIN_EMAILS` | có | Email quản trị, cách nhau bằng dấu phẩy. Luôn được phép dùng và vào `/admin`. |
-| `CONTACT_EMAIL`, `CONTACT_ZALO` | không | Thông tin liên hệ hiện cho người chưa đăng ký. Mặc định là email và Zalo của tác giả. |
+| `CONTACT_EMAIL`, `CONTACT_ZALO` | nên có | Thông tin liên hệ hiện cho người chưa đăng ký. Bỏ trống thì trang ghi "liên hệ quản trị viên". |
 
-Danh sách người dùng và khoá ký phiên đăng nhập được lưu trong **Netlify Blobs** (kho `vocab-gate`), không nằm trong mã nguồn. Phiên đăng nhập là cookie `HttpOnly` có hạn 30 ngày. Khoá hoặc xoá một người có hiệu lực trong khoảng 1 phút.
+Danh sách người dùng, yêu cầu chờ duyệt và khoá ký phiên đăng nhập được lưu trong cơ sở dữ liệu **Cloudflare D1** tên `vocabnote` (tự tạo ở lần deploy đầu, các bảng tự tạo khi chạy lần đầu). Phiên đăng nhập là cookie `HttpOnly` có hạn 30 ngày. Khoá hoặc xoá một người có hiệu lực trong khoảng 1 phút.
 
-## Đưa lên mạng (Netlify)
-Từ v1.7 **không dùng được Netlify Drop (kéo thả thư mục)**, vì kéo thả không chạy Edge Function. Hãy làm như sau:
-1. Liên kết site với kho GitHub: **Site configuration → Build & deploy → Link repository**. Netlify đọc sẵn cấu hình trong `netlify.toml` (build `node scripts/build.mjs`, thư mục `dist`).
-2. Khai báo các biến môi trường ở bảng trên, rồi **Deploys → Trigger deploy**.
-3. Mở `https://ten-site.netlify.app/admin` bằng tài khoản quản trị để thêm hoặc duyệt người dùng.
+Trang `/admin` có mục **Sao lưu & chuyển danh sách người dùng**: tải danh sách về máy (JSON), nhập lại từ file, hoặc dán nội dung từ trang quản trị cũ trên Netlify (`/api/admin/data`). Nhập chỉ thêm hoặc cập nhật, không xoá ai.
 
-Nếu thiếu biến môi trường, trang sẽ hiện hướng dẫn cấu hình thay vì mở ứng dụng.
+## Đưa lên mạng (Cloudflare Workers)
+1. **Workers & Pages → Create → Import a repository** → chọn kho GitHub `vocab-app`.
+   - Tên project: `vocabnote` (trùng `name` trong `wrangler.jsonc`).
+   - Build command: để trống. Deploy command: `npx wrangler deploy` (mặc định).
+   - Cấu hình nằm sẵn trong `wrangler.jsonc`: Wrangler tự chạy `node scripts/build.mjs`, tự tạo cơ sở dữ liệu D1 `vocabnote`.
+2. Khai báo các biến ở bảng trên (**Settings → Variables and Secrets**), rồi deploy lại (**Deployments → … → Retry** hoặc đẩy một commit mới).
+3. Trong Google Cloud, thêm địa chỉ của Worker (vd: `https://vocabnote.ten-ban.workers.dev`, và tên miền riêng nếu có) vào **Authorized JavaScript origins** của Client ID.
+4. Mở `https://…/admin` bằng tài khoản quản trị để thêm hoặc duyệt người dùng.
+5. Tên miền riêng: thêm tên miền vào Cloudflare (đổi nameserver ở nơi mua tên miền), rồi **Worker → Settings → Domains & Routes → Add → Custom domain**.
+
+Mỗi lần đẩy code lên nhánh `main`, Cloudflare tự build và deploy lại. Nếu thiếu biến, trang sẽ hiện hướng dẫn cấu hình thay vì mở ứng dụng.
+
+> **Netlify (cách cũ, đang thay thế):** thư mục `netlify/`, `netlify.toml` và `_redirects` vẫn được giữ trong thời gian chuyển. Khi build trên Netlify (biến `NETLIFY`), `_redirects` được chép vào `dist/`; khi build cho Cloudflare thì không.
 
 ## Tạo Google OAuth Client ID (làm 1 lần)
 1. Vào https://console.cloud.google.com/ và tạo dự án. Mở **APIs & Services → Library** rồi bật **Google Drive API**.
@@ -223,7 +233,7 @@ Nếu thiếu biến môi trường, trang sẽ hiện hướng dẫn cấu hìn
    - Thêm scope `drive.file`, `openid`, `email`, `profile`.
    - Thêm email người học vào **Test users**, hoặc bấm **Publish app**.
 3. Vào **Credentials → Create credentials → OAuth client ID** và chọn loại **Web application**:
-   - **Authorized JavaScript origins** (ô trên): thêm địa chỉ site, ví dụ `https://ten-site.netlify.app`. Không có dấu `/` ở cuối. Thêm cả `http://localhost:8000` nếu chạy thử trên máy.
+   - **Authorized JavaScript origins** (ô trên): thêm địa chỉ site, ví dụ `https://ten-site.netlify.app`. Không có dấu `/` ở cuối. Thêm cả `http://localhost:8000` (và `http://localhost:8787` nếu chạy `npm run dev`) khi chạy thử trên máy.
    - **Authorized redirect URIs** (ô dưới): **để trống**.
 4. Copy Client ID (dạng `xxxx.apps.googleusercontent.com`). Mở ứng dụng → **Tạo file mới** → dán mã → lưu thành file. Trên điện thoại, có thể chép file `vocabnote-client-id.txt` từ máy tính sang (Zalo, email, cáp USB…) rồi chọn file đó.
 
@@ -238,7 +248,9 @@ Mở địa chỉ site bằng trình duyệt, rồi cài như ứng dụng:
 ```bash
 python3 dev-server.py
 ```
-Sau đó mở http://localhost:8000. `dev-server.py` có sẵn đường chuyển tiếp `/vdict/` giống Netlify. Khi chạy cách này, **không có cổng kiểm tra người dùng**: ứng dụng tự nhận ra không có server và chạy như v1.6.
+Sau đó mở http://localhost:8000. `dev-server.py` có sẵn đường chuyển tiếp `/vdict/`. Khi chạy cách này, **không có cổng kiểm tra người dùng**: ứng dụng tự nhận ra không có server và chạy như v1.6.
+
+Muốn chạy thử cả cổng kiểm tra (giống trên Cloudflare): tạo file `.dev.vars` (không đưa lên GitHub) chứa `GOOGLE_CLIENT_ID=…` và `ADMIN_EMAILS=…`, rồi chạy `npm install` và `npm run dev`, mở http://localhost:8787.
 
 ## Cấu trúc thư mục
 ```
@@ -247,10 +259,10 @@ vocab-app/
 ├── visual.js                        học từ vựng qua hình ảnh & video
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        email liên hệ ở chân trang (không chứa Client ID)
-├── _redirects                       Netlify: chuyển tiếp /vdict/ → vdict.com (tra từ điển)
-├── netlify/edge-functions/gate.js   cổng kiểm tra người dùng (chạy trên server Netlify)
-├── netlify/gate/                    xác minh Google ID token, phiên đăng nhập, danh sách người dùng, trang đăng nhập/quản trị
-├── netlify.toml, package.json       cấu hình build Netlify (chép file ứng dụng sang dist/)
+├── server/worker.js, server/gate.js cổng kiểm tra người dùng + chuyển tiếp vdict (Cloudflare Worker)
+├── server/                          xác minh Google ID token, phiên đăng nhập, danh sách người dùng (D1), trang đăng nhập/quản trị
+├── wrangler.jsonc, package.json     cấu hình Cloudflare (build, file tĩnh, cơ sở dữ liệu D1)
+├── netlify/, netlify.toml, _redirects  bản Netlify cũ (giữ trong thời gian chuyển)
 ├── scripts/build.mjs                bước build
 ├── dev-server.py                    chạy thử trên máy, có chuyển tiếp vdict
 ├── sw.js, manifest.webmanifest      chạy offline, cài như app
