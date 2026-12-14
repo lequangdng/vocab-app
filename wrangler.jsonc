@@ -1,4 +1,4 @@
-// Cấu hình Cloudflare Worker cho VocabNote (Worker "vocab-app", địa chỉ https://vocab-app.lequang-dng.workers.dev).
+// Cấu hình Cloudflare Worker cho VocabNote (Worker "vocab-app", tên miền https://sotaytuvung.io.vn).
 // "name" phải trùng tên Worker trên trang Cloudflare.
 //   - Mọi yêu cầu đi qua server/worker.js (cổng kiểm tra người dùng) trước, rồi mới tới các file trong dist/.
 //   - Danh sách người dùng lưu trong cơ sở dữ liệu D1 tên "vocabnote" (binding DB). Lần deploy đầu tiên Cloudflare
@@ -16,5 +16,10 @@
     { "binding": "DB", "database_name": "vocabnote" }
   ],
   "keep_vars": true,
+  // Chỉ chạy ở tên miền chính sotaytuvung.io.vn (www.sotaytuvung.io.vn tự chuyển về đây bằng Redirect Rule của Cloudflare).
+  "routes": [{ "pattern": "sotaytuvung.io.vn", "custom_domain": true }],
+  // Tắt địa chỉ vocab-app.lequang-dng.workers.dev và các địa chỉ xem trước của từng phiên bản; đổi thành true nếu cần thử nghiệm.
+  "workers_dev": false,
+  "preview_urls": false,
   "observability": { "enabled": true }
 }

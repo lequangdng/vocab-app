@@ -222,6 +222,8 @@ Trang `/admin` có mục **Sao lưu & chuyển danh sách người dùng**: tả
 4. Mở `https://…/admin` bằng tài khoản quản trị để thêm hoặc duyệt người dùng.
 5. Tên miền riêng: thêm tên miền vào Cloudflare (đổi nameserver ở nơi mua tên miền), rồi **Worker → Settings → Domains & Routes → Add → Custom domain**.
 
+Địa chỉ `vocab-app.lequang-dng.workers.dev` và các địa chỉ xem trước đã tắt (`workers_dev`, `preview_urls` = `false` trong `wrangler.jsonc`); đổi thành `true` nếu cần thử nghiệm.
+
 Mỗi lần đẩy code lên nhánh `main`, Cloudflare tự build và deploy lại. Nếu thiếu biến, trang sẽ hiện hướng dẫn cấu hình thay vì mở ứng dụng.
 
 ## Tạo Google OAuth Client ID (làm 1 lần)
