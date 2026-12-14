@@ -437,7 +437,7 @@ function aiNote() {
   const A = Read.ai;
   if (!A) return 'Đang kiểm tra…';
   if (A.enabled) return `Còn <b>${A.left}/${A.limit}</b> lượt hôm nay`;
-  return { no_key: 'Quản trị viên chưa bật AI', offline: 'Cần kết nối mạng', login: 'Cần đăng nhập lại', no_server: 'Chỉ có trên sotaytuvung.io.vn' }[A.reason] || 'Chưa dùng được';
+  return { no_key: 'Quản trị viên chưa bật AI', off: 'Quản trị viên đang tắt AI', not_allowed: 'Chưa được cấp quyền dùng AI – hãy liên hệ quản trị viên', offline: 'Cần kết nối mạng', login: 'Cần đăng nhập lại', no_server: 'Chỉ có trên sotaytuvung.io.vn' }[A.reason] || 'Chưa dùng được';
 }
 const aiReady = () => !!(Read.ai?.enabled && Read.ai.left > 0);
 

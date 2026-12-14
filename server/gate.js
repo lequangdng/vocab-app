@@ -9,7 +9,7 @@ import { verifyGoogleIdToken } from './jwt.js';
 import { COOKIE, getCookie, readSession, signSession, setCookieHeader, clearCookieHeader } from './session.js';
 import { normEmail, validEmail } from './db-d1.js';
 import { loginPage, setupPage, adminPage } from './pages.js';
-import { aiConfig, aiStatus, aiStory, aiGrammar } from './ai.js';
+import { aiConfig, aiStatus, aiStory, aiGrammar, aiAdminData, aiAdminUpdate } from './ai.js';
 
 // Các file công khai (trang đăng nhập cần biểu tượng; trình duyệt tự tải manifest để cài app)
 export const PUBLIC_FILES = ['/icons/', '/manifest.webmanifest', '/favicon.ico'];
@@ -139,10 +139,10 @@ export async function handle(req, { env, db, d1, next, ctx }) {
 
   // ---------- AI viết đoạn văn luyện đọc (server/ai.js) ----------
   if (p.startsWith('/api/ai/')) {
-    const ai = aiConfig(env, a === 'admin');
     // Chạy thử trên máy: cho phép trỏ tới máy chủ AI giả lập (giống GATE_JWKS_URL)
     const baseURL = ['localhost', '127.0.0.1'].includes(url.hostname) && env('AI_BASE_URL') ? env('AI_BASE_URL') : undefined;
     try {
+      const ai = await aiConfig({ env, db, d1, email: S.email, isAdmin: a === 'admin' });
       if (p === '/api/ai/status' && req.method === 'GET') return json(await aiStatus({ d1, email: S.email, cfg: ai }));
       const fn = { '/api/ai/story': aiStory, '/api/ai/grammar': aiGrammar }[p];
       if (fn && req.method === 'POST') {
@@ -167,6 +167,14 @@ export async function handle(req, { env, db, d1, next, ctx }) {
       const requests = (await db.listRequests()).filter(r => !C.admins.includes(r.email) && !have.has(r.email));
       return { users, requests, admins: C.admins };
     };
+    if (p === '/api/admin/ai') {
+      if (req.method === 'GET') return json(await aiAdminData({ env, db, d1 }).catch(e => ({ error: e.message })));
+      if (req.method !== 'POST' || !sameOrigin(req, url)) return json({ message: 'Yêu cầu không hợp lệ' }, 400);
+      let b = {};
+      try { b = await req.json(); } catch { /* ignore */ }
+      const r = await aiAdminUpdate({ env, db, d1, body: b, by: S.email, valid: validEmail });
+      return json(r.body, r.status);
+    }
     if (p === '/api/admin/data' && req.method === 'GET') {
       const d = await data();
       if (url.searchParams.has('download')) {

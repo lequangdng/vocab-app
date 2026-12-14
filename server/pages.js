@@ -128,7 +128,23 @@ textarea{min-height:76px;resize:vertical}
 #cidTest .gb{min-height:44px;margin-top:8px}
 .warnbox{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--warn-soft);font-size:13px;line-height:1.55}
 .guide ol,.guide ul{margin:4px 0 8px;padding-left:20px;font-size:14px}.guide h4{margin:12px 0 4px;font-size:14px}
-@media (max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}.add{grid-template-columns:1fr}
+.ai-models{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 14px}
+.ai-m{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer}
+.ai-m.on{border-color:var(--primary);background:var(--primary-soft)}
+.ai-m b{font-size:15px}.ai-m .small{font-size:12.5px;color:var(--muted)}.ai-m .pr{font-size:12.5px;font-weight:600;color:var(--primary)}
+.ai-acc{display:flex;flex-direction:column;gap:6px;margin:6px 0 14px}
+.ai-acc label{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
+.ai-acc input{margin-top:3px}
+.ai-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ai-row input[type=number]{width:110px;border:1.5px solid var(--border);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--text)}
+.ai-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.ai-key{padding:10px 12px;border-radius:12px;font-size:13.5px;line-height:1.55;margin-bottom:12px}
+.ai-key.ok{background:var(--success-soft)}.ai-key.no{background:var(--warn-soft)}
+.pill.ai-on{background:var(--primary-soft);color:var(--primary);cursor:pointer;border:0;font:inherit;font-size:12px;font-weight:700}
+.pill.ai-off{background:var(--surface-2);color:var(--muted);cursor:pointer;border:1px solid var(--border);font:inherit;font-size:12px;font-weight:700}
+.ai-cell .small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+section h3{margin:16px 0 4px;font-size:14.5px}
+@media (max-width:700px){.ai-models{grid-template-columns:1fr}.ai-sum{grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(2,1fr)}.add{grid-template-columns:1fr}
   .tbl thead{display:none}.tbl tr{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px 0;border-bottom:1px solid var(--border)}
   .tbl td{border:0;padding:2px 0}.tbl td.acts-c{grid-column:1/-1}.acts{justify-content:flex-start}.tbl td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12px}}
 </style></head><body>
@@ -143,7 +159,22 @@ textarea{min-height:76px;resize:vertical}
     <p class="note">Người được thêm có thể đăng nhập ngay. Thay đổi có hiệu lực với người đang dùng trong khoảng 1 phút.</p></section>
   <section class="card"><h2>Danh sách người dùng</h2>
     <div class="toolbar"><input type="search" id="q" placeholder="Tìm email hoặc ghi chú…"><span class="small muted" id="count"></span></div>
-    <table class="tbl"><thead><tr><th>Email</th><th>Ghi chú</th><th>Trạng thái</th><th>Ngày thêm</th><th>Lần mở gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></section>
+    <table class="tbl"><thead><tr><th>Email</th><th>Ghi chú</th><th>Trạng thái</th><th>AI</th><th>Ngày thêm</th><th>Lần mở gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></section>
+  <section class="card" id="aiBox"><h2>Trí tuệ nhân tạo (AI)</h2>
+    <p class="note">Dùng cho <b>AI viết truyện</b> (Ứng dụng đọc hiểu) và <b>Kiểm tra bằng AI</b> (Đặt câu, Học qua hình ảnh). Mỗi lần dùng tính 1 lượt và trừ tiền vào tín dụng API Anthropic của bạn.</p>
+    <div id="aiKey" class="ai-key"></div>
+    <h3>1. Mô hình</h3><div class="ai-models" id="aiModels"></div>
+    <h3>2. Ai được dùng AI?</h3>
+    <div class="ai-acc" id="aiAcc">
+      <label><input type="radio" name="aiAcc" value="selected"><span><b>Chỉ người được chọn</b> – bật từng người ở cột <b>AI</b> trong danh sách người dùng. Quản trị viên luôn được dùng.</span></label>
+      <label><input type="radio" name="aiAcc" value="all"><span><b>Tất cả người dùng</b> – trừ những người bạn tắt ở cột <b>AI</b>.</span></label>
+      <label><input type="radio" name="aiAcc" value="off"><span><b>Tắt AI</b> – không ai dùng được, kể cả quản trị viên.</span></label>
+    </div>
+    <h3>3. Số lượt mỗi người mỗi ngày</h3>
+    <div class="ai-row"><input type="number" id="aiLimit" min="0" max="1000"><span class="small muted" id="aiLimitNote"></span></div>
+    <div class="ai-row" style="margin-top:14px"><button class="btn primary" id="aiSave">Lưu cài đặt AI</button><span class="small muted">Có hiệu lực trong khoảng 1 phút.</span></div>
+    <h3>Thống kê 30 ngày</h3><div class="ai-sum" id="aiSum"></div><div class="note" id="aiKinds" style="margin-top:8px"></div>
+  </section>
   <section class="card" id="cidBox"><h2>Mã kết nối Google (Client ID)</h2>
     <p class="note">Mã này dùng để đăng nhập Google và kết nối Google Drive. Người dùng <b>không cần nhập</b>: sau khi đăng nhập và được duyệt, ứng dụng tự nhận mã từ máy chủ. Chỉ quản trị viên xem và đổi được mã tại đây.</p>
     <div class="cid-cur"><code id="cidShow">…</code><button class="btn sm" id="cidEye">Hiện mã</button><button class="btn sm" id="cidCopy">Sao chép</button></div>
@@ -174,7 +205,7 @@ textarea{min-height:76px;resize:vertical}
   <p class="note">Quản trị viên được khai báo trong biến <code>ADMIN_EMAILS</code> của Worker trên Cloudflare và luôn được phép dùng ứng dụng. Dữ liệu từ vựng của mỗi người nằm trong Google Drive riêng của họ; trang này chỉ quản lý quyền đăng nhập.</p>
 </main><div id="toast"></div>
 <script>
-let D = { users: [], requests: [], admins: [] };
+let D = { users: [], requests: [], admins: [] }, AI = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = t => t ? new Date(t).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
@@ -191,6 +222,7 @@ async function act(op, emails, note) {
   toast(j.message || 'Đã lưu'); D = j.data || D; render(); return true;
 }
 function render() {
+  if (AI) aiSummary();
   const act_ = D.users.filter(u => u.status === 'active').length, blk = D.users.filter(u => u.status === 'blocked').length;
   $('#stats').innerHTML = [['Người dùng', D.users.length], ['Đang được dùng', act_], ['Đã khoá', blk], ['Chờ duyệt', D.requests.length]].map(([l, n]) => '<div class="stat"><b>' + n + '</b><span>' + l + '</span></div>').join('');
   $('#reqBox').style.display = D.requests.length ? '' : 'none';
@@ -199,9 +231,9 @@ function render() {
   const admins = D.admins.map(e => ({ email: e, admin: true, status: 'active' }));
   const rows = [...admins, ...D.users.filter(u => !D.admins.includes(u.email))].filter(u => !q || u.email.includes(q) || (u.note || '').toLowerCase().includes(q));
   $('#count').textContent = rows.length + ' tài khoản';
-  $('#users').innerHTML = rows.map(u => '<tr><td class="em">' + esc(u.email) + '</td><td data-l="Ghi chú">' + esc(u.note || (u.admin ? '' : '—')) + '</td><td>' + (u.admin ? '<span class="pill admin">Quản trị</span>' : u.status === 'blocked' ? '<span class="pill blocked">Đã khoá</span>' : '<span class="pill active">Được dùng</span>') + '</td><td data-l="Ngày thêm">' + (u.admin ? '—' : fmt(u.addedAt)) + '</td><td data-l="Lần mở gần nhất">' + fmt(u.lastSeen) + '</td><td class="acts-c">' + (u.admin ? '' : '<div class="acts">' +
+  $('#users').innerHTML = rows.map(u => '<tr><td class="em">' + esc(u.email) + '</td><td data-l="Ghi chú">' + esc(u.note || (u.admin ? '' : '—')) + '</td><td>' + (u.admin ? '<span class="pill admin">Quản trị</span>' : u.status === 'blocked' ? '<span class="pill blocked">Đã khoá</span>' : '<span class="pill active">Được dùng</span>') + '</td><td data-l="AI" class="ai-cell">' + aiCell(u) + '</td><td data-l="Ngày thêm">' + (u.admin ? '—' : fmt(u.addedAt)) + '</td><td data-l="Lần mở gần nhất">' + fmt(u.lastSeen) + '</td><td class="acts-c">' + (u.admin ? '' : '<div class="acts">' +
     (u.status === 'blocked' ? '<button class="btn sm" data-op="unblock" data-e="' + esc(u.email) + '">Mở khoá</button>' : '<button class="btn sm danger" data-op="block" data-e="' + esc(u.email) + '">Khoá</button>') +
-    '<button class="btn sm" data-op="note" data-e="' + esc(u.email) + '">Ghi chú</button><button class="btn sm danger" data-op="delete" data-e="' + esc(u.email) + '">Xoá</button></div>') + '</td></tr>').join('') || '<tr><td class="empty" colspan="6">Chưa có người dùng nào.</td></tr>';
+    '<button class="btn sm" data-op="note" data-e="' + esc(u.email) + '">Ghi chú</button><button class="btn sm danger" data-op="delete" data-e="' + esc(u.email) + '">Xoá</button></div>') + '</td></tr>').join('') || '<tr><td class="empty" colspan="7">Chưa có người dùng nào.</td></tr>';
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-op]'); if (!b) return;
@@ -271,5 +303,78 @@ $('#cidReset').onclick = async () => {
 };
 loadCid(false);
 load();
+// ---------- Trí tuệ nhân tạo (AI) ----------
+const VND = 26000;
+const money = usd => usd >= 0.995 ? usd.toFixed(2) + ' US$' : usd > 0 ? '≈ ' + Math.round(usd * VND).toLocaleString('vi-VN') + ' đ' : '0 đ';
+const EST = { 'claude-opus-5-5': [0.035, 0.065, 0.02, 0.035], 'claude-sonnet-5-5': [0.018, 0.033, 0.01, 0.018], 'claude-haiku-5-5': [0.001, 0.002, 0.0006, 0.001] };
+function aiEff(u) {
+  if (!AI) return { on: false };
+  const r = AI.users[u.email] || { allowed: null, daily: 0, today: 0, n30: 0, cost30: 0 };
+  const on = AI.access !== 'off' && (u.admin || (AI.access === 'all' ? r.allowed !== 0 : r.allowed === 1));
+  return { on, r, lim: r.daily > 0 ? r.daily : u.admin ? AI.limit * 5 : AI.limit };
+}
+function aiCell(u) {
+  if (!AI) return '…';
+  const e = aiEff(u), r = e.r;
+  const stat = '<span class="small">' + (e.on ? 'Hôm nay ' + r.today + '/' + e.lim + (r.daily > 0 ? ' (riêng)' : '') + ' · ' : '') + '30 ngày: ' + r.n30 + ' lượt · ' + money(r.cost30) + '</span>';
+  if (u.admin) return '<span class="pill ai-on" style="cursor:default">' + (AI.access === 'off' ? 'AI đang tắt' : 'Luôn được dùng') + '</span>' + stat;
+  if (u.status === 'blocked') return '<span class="small">—</span>';
+  return '<button class="pill ' + (e.on ? 'ai-on' : 'ai-off') + '" data-ai="toggle" data-e="' + esc(u.email) + '" title="Bấm để ' + (e.on ? 'chặn' : 'cho phép') + ' dùng AI"' + (AI.access === 'off' ? ' disabled' : '') + '>' + (e.on ? '✓ Được dùng' : 'Không') + '</button> <button class="btn sm" style="padding:2px 8px" data-ai="limit" data-e="' + esc(u.email) + '" title="Hạn mức riêng">Hạn mức</button>' + stat;
+}
+async function loadAI() {
+  const r = await fetch('/api/admin/ai', { cache: 'no-store' });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || j.error) { $('#aiKey').className = 'ai-key no'; $('#aiKey').textContent = 'Không tải được cài đặt AI' + (j && j.error ? ': ' + j.error : ''); return; }
+  AI = j; renderAI(); render();
+}
+let aiPick = null;
+function aiSummary() {
+  const us = Object.values(AI.users), n = us.reduce((a, r) => a + r.n30, 0), c = us.reduce((a, r) => a + r.cost30, 0), td = us.reduce((a, r) => a + r.today, 0);
+  const allowedN = D.users.filter(u => u.status === 'active' && !D.admins.includes(u.email) && aiEff(u).on).length;
+  $('#aiSum').innerHTML = [['Lượt dùng 30 ngày', n], ['Chi phí 30 ngày', money(c)], ['Lượt hôm nay', td], ['Người được dùng AI', allowedN + ' / ' + D.users.filter(u => u.status === 'active' && !D.admins.includes(u.email)).length]].map(([l, v]) => '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>').join('');
+  const KN = { story: 'Viết truyện', grammar: 'Kiểm tra câu' };
+  $('#aiKinds').innerHTML = AI.byKind.length ? AI.byKind.map(k => (KN[k.kind] || k.kind) + ' (' + esc(k.model) + '): ' + k.n + ' lượt, ' + money(k.cost)).join(' · ') + '. Chi phí tính theo số token thực tế, quy đổi 1 US$ ≈ ' + VND.toLocaleString('vi-VN') + ' đ.' : 'Chưa có lượt dùng AI nào.';
+}
+function renderAI() {
+  $('#aiKey').className = 'ai-key ' + (AI.keySet ? 'ok' : 'no');
+  $('#aiKey').innerHTML = AI.keySet ? '✔ Đã có khoá Claude API (<code>ANTHROPIC_API_KEY</code>). Xem số dư tín dụng tại <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a>.'
+    : '⚠ Chưa có khoá Claude API nên AI chưa chạy. Mua tín dụng và tạo khoá tại <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> → API Keys, rồi trên Cloudflare: Workers &amp; Pages → vocab-app → Settings → Variables and Secrets → Add → kiểu <b>Secret</b>, tên <code>ANTHROPIC_API_KEY</code>.';
+  const cur = aiPick || AI.model;
+  $('#aiModels').innerHTML = AI.models.map(m => { const e = EST[m.id] || [0, 0, 0, 0];
+    return '<button type="button" class="ai-m ' + (m.id === cur ? 'on' : '') + '" data-aim="' + m.id + '"><b>' + esc(m.name) + '</b><span class="small">' + esc(m.tag) + '</span><span class="small">Giá: ' + m.in + ' / ' + m.out + ' US$ mỗi 1 triệu token (gửi / nhận)</span><span class="pr">Viết truyện ' + money(e[0]) + '–' + money(e[1]).replace('≈ ', '') + ' · Kiểm tra câu ' + money(e[2]) + '–' + money(e[3]).replace('≈ ', '') + '</span></button>'; }).join('')
+    + (AI.models.some(m => m.id === cur) ? '' : '<div class="note">Đang dùng mô hình từ biến AI_MODEL: <code>' + esc(cur) + '</code></div>');
+  document.querySelectorAll('input[name=aiAcc]').forEach(i => { i.checked = i.value === AI.access; });
+  $('#aiLimit').value = AI.limit;
+  $('#aiLimitNote').textContent = 'lượt/người/ngày (quản trị viên gấp 5). 0 = không ai dùng được, trừ người có hạn mức riêng.';
+  aiSummary();
+}
+document.addEventListener('click', async e => {
+  const m = e.target.closest('[data-aim]');
+  if (m) { aiPick = m.dataset.aim; renderAI(); return; }
+  const b = e.target.closest('[data-ai]'); if (!b || !AI) return;
+  const em = b.dataset.e, u = D.users.find(x => x.email === em); if (!u) return;
+  if (b.dataset.ai === 'toggle') return aiAct({ op: 'user', emails: [em], allowed: !aiEff(u).on });
+  const cur = (AI.users[em] || {}).daily || 0;
+  const v = prompt('Hạn mức AI riêng cho ' + em + ' (lượt/ngày).\\nĐể 0 để dùng theo cài đặt chung (' + AI.limit + ').', cur);
+  if (v === null) return;
+  if (!/^\\d+$/.test(v.trim())) { toast('Hãy nhập một số từ 0 đến 1000'); return; }
+  aiAct({ op: 'user', emails: [em], daily: +v.trim() });
+});
+async function aiAct(body) {
+  const r = await fetch('/api/admin/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  toast(j.message || ('Lỗi ' + r.status));
+  if (r.ok && j.ai) { AI = j.ai; aiPick = null; renderAI(); render(); }
+  return r.ok;
+}
+$('#aiSave').onclick = () => {
+  const acc = document.querySelector('input[name=aiAcc]:checked')?.value || AI.access;
+  const lim = $('#aiLimit').value.trim();
+  if (!/^\\d+$/.test(lim) || +lim > 1000) { toast('Số lượt phải từ 0 đến 1000'); $('#aiLimit').focus(); return; }
+  if (acc === 'off' && AI.access !== 'off' && !confirm('Tắt AI cho tất cả mọi người (kể cả quản trị viên)?')) return;
+  aiAct({ op: 'settings', model: aiPick || (AI.modelSource === 'admin' ? AI.model : ''), access: acc, limit: lim });
+};
+loadAI();
+
 </script></body></html>`;
 }

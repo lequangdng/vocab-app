@@ -202,7 +202,7 @@ Trong ứng dụng có thêm các kiểm tra sau:
 - Mã kết nối (Client ID) chỉ được gửi qua `/api/session` cho người đã qua (a) và (b); không có trong mã nguồn ứng dụng, không lưu trên máy người dùng.
 - Chỉ kết nối được Google Drive của chính tài khoản đã đăng nhập.
 
-Worker còn có `/api/ai/status`, `/api/ai/story`, `/api/ai/grammar` cho **AI viết truyện** và **Kiểm tra bằng AI** (chỉ người đã đăng nhập; khoá AI nằm trên server, trình duyệt không thấy; số lượt dùng lưu trong bảng `ai_usage` của D1).
+Worker còn có `/api/ai/status`, `/api/ai/story`, `/api/ai/grammar` cho **AI viết truyện** và **Kiểm tra bằng AI** (chỉ người đã đăng nhập; khoá AI nằm trên server, trình duyệt không thấy; số lượt dùng lưu trong bảng `ai_usage` của D1). Quản trị viên chọn mô hình và người được dùng AI tại `/admin` (xem *Cài đặt AI tại `/admin`* bên dưới).
 
 Worker còn chuyển tiếp `/vdict/…`, `/dict/naver`, `/dict/tudien` tới vdict.com, Naver và tudien.net cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
 
@@ -214,10 +214,22 @@ Worker còn chuyển tiếp `/vdict/…`, `/dict/naver`, `/dict/tudien` tới vd
 | `ADMIN_EMAILS` | có | Email quản trị, cách nhau bằng dấu phẩy. Luôn được phép dùng và vào `/admin`. |
 | `CONTACT_EMAIL`, `CONTACT_ZALO` | nên có | Thông tin liên hệ hiện cho người chưa đăng ký. Bỏ trống thì trang ghi "liên hệ quản trị viên". |
 | `ANTHROPIC_API_KEY` | để bật AI | Khoá Claude API (tạo tại console.anthropic.com → API Keys). **Khai báo kiểu Secret** (nút *Add → Secret*), không phải biến thường. Không có thì "AI viết truyện" và "Kiểm tra bằng AI" báo "Quản trị viên chưa bật AI". Tính phí theo số token: với mô hình mặc định khoảng 900–1.700 đ mỗi lần viết truyện, khoảng 500–1.000 đ mỗi lần kiểm tra câu (Sonnet rẻ bằng nửa, Haiku rẻ hơn khoảng 40 lần). |
-| `AI_MODEL` | không | Mô hình Claude dùng để viết, mặc định `claude-opus-5-5`. Có thể đổi, ví dụ `claude-sonnet-5-5` hoặc `claude-haiku-5-5` để rẻ hơn. |
-| `AI_DAILY_LIMIT` | không | Số lượt AI mỗi tài khoản mỗi ngày, dùng chung cho viết truyện và kiểm tra câu (mặc định 20; quản trị viên gấp 5; đặt 0 để tắt). |
+| `AI_MODEL` | không | Mô hình Claude mặc định khi quản trị viên chưa chọn tại `/admin` (mặc định `claude-opus-5-5`). |
+| `AI_DAILY_LIMIT` | không | Số lượt AI mỗi tài khoản mỗi ngày khi quản trị viên chưa đặt tại `/admin` (mặc định 20; quản trị viên gấp 5). |
 
 Danh sách người dùng, yêu cầu chờ duyệt và khoá ký phiên đăng nhập được lưu trong cơ sở dữ liệu **Cloudflare D1** tên `vocabnote` (tự tạo ở lần deploy đầu, các bảng tự tạo khi chạy lần đầu). Phiên đăng nhập là cookie `HttpOnly` có hạn 30 ngày. Khoá hoặc xoá một người có hiệu lực trong khoảng 1 phút.
+
+### Cài đặt AI tại `/admin` (v1.21)
+
+Mục **Trí tuệ nhân tạo (AI)** ở trang `/admin`:
+- **Khoá API**: báo đã có hay chưa có `ANTHROPIC_API_KEY` (khoá phải khai báo kiểu **Secret** trên Cloudflare, trang quản trị không bao giờ hiện khoá).
+- **Mô hình**: Claude Opus 5.5 (chất lượng cao nhất), Sonnet 5.5 (cân bằng) hoặc Haiku 5.5 (rẻ nhất), kèm giá và chi phí ước tính mỗi lượt. Lựa chọn tại đây được ưu tiên hơn biến `AI_MODEL`.
+- **Ai được dùng AI**: *Chỉ người được chọn* (mặc định), *Tất cả người dùng* (trừ người bị chặn riêng) hoặc *Tắt AI* (không ai dùng được, kể cả quản trị viên). Quản trị viên luôn được dùng, trừ khi tắt AI.
+- **Số lượt mỗi người mỗi ngày** (0–1000), ưu tiên hơn biến `AI_DAILY_LIMIT`.
+- Cột **AI** trong danh sách người dùng: bấm để cho phép / chặn từng người, nút **Hạn mức** đặt số lượt riêng; xem số lượt hôm nay, số lượt và chi phí 30 ngày.
+- Thống kê 30 ngày: tổng lượt, tổng chi phí (USD, quy đổi đồng), chia theo tính năng và mô hình.
+
+Dữ liệu nằm trong D1: `ai_users` (quyền và hạn mức riêng từng người), `ai_log` (mỗi lần gọi AI: người dùng, thời điểm, tính năng, mô hình, số token, chi phí USD). Nhật ký chi phí này là nền tảng để sau này tính tiền người dùng. Cài đặt chung lưu trong bảng `config` (`ai_model`, `ai_access`, `ai_limit`).
 
 ### Quản lý mã kết nối tại `/admin`
 Mục **Mã kết nối Google (Client ID)** của trang quản trị:
