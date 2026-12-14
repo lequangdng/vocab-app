@@ -2,7 +2,7 @@
 """Chạy thử VocabNote trên máy tính: python3 dev-server.py  → mở http://localhost:8000
 
 Giống `python3 -m http.server 8000`, thêm đường dẫn /vdict/… chuyển tiếp tới https://vdict.com/…
-(giống file _redirects trên Netlify) để nút "Tra từ điển" đọc được vdict.com.
+(giống server/gate.js trên Cloudflare) để nút "Tra từ điển" đọc được vdict.com.
 """
 import http.server, os, sys, urllib.request, urllib.error
 

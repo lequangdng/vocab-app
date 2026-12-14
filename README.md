@@ -210,7 +210,7 @@ Worker còn chuyển tiếp `/vdict/…` tới vdict.com cho nút **Tra từ đi
 
 Danh sách người dùng, yêu cầu chờ duyệt và khoá ký phiên đăng nhập được lưu trong cơ sở dữ liệu **Cloudflare D1** tên `vocabnote` (tự tạo ở lần deploy đầu, các bảng tự tạo khi chạy lần đầu). Phiên đăng nhập là cookie `HttpOnly` có hạn 30 ngày. Khoá hoặc xoá một người có hiệu lực trong khoảng 1 phút.
 
-Trang `/admin` có mục **Sao lưu & chuyển danh sách người dùng**: tải danh sách về máy (JSON), nhập lại từ file, hoặc dán nội dung từ trang quản trị cũ trên Netlify (`/api/admin/data`). Nhập chỉ thêm hoặc cập nhật, không xoá ai.
+Trang `/admin` có mục **Sao lưu & chuyển danh sách người dùng**: tải danh sách về máy (JSON) để sao lưu, nhập lại từ file hoặc dán nội dung file. Nhập chỉ thêm hoặc cập nhật, không xoá ai.
 
 ## Đưa lên mạng (Cloudflare Workers)
 1. **Workers & Pages → Create → Import a repository** → chọn kho GitHub `vocab-app`.
@@ -224,8 +224,6 @@ Trang `/admin` có mục **Sao lưu & chuyển danh sách người dùng**: tả
 
 Mỗi lần đẩy code lên nhánh `main`, Cloudflare tự build và deploy lại. Nếu thiếu biến, trang sẽ hiện hướng dẫn cấu hình thay vì mở ứng dụng.
 
-> **Netlify (cách cũ, đang thay thế):** thư mục `netlify/`, `netlify.toml` và `_redirects` vẫn được giữ trong thời gian chuyển. Khi build trên Netlify (biến `NETLIFY`), `_redirects` được chép vào `dist/`; khi build cho Cloudflare thì không.
-
 ## Tạo Google OAuth Client ID (làm 1 lần)
 1. Vào https://console.cloud.google.com/ và tạo dự án. Mở **APIs & Services → Library** rồi bật **Google Drive API**.
 2. Mở **OAuth consent screen**:
@@ -233,7 +231,7 @@ Mỗi lần đẩy code lên nhánh `main`, Cloudflare tự build và deploy l�
    - Thêm scope `drive.file`, `openid`, `email`, `profile`.
    - Thêm email người học vào **Test users**, hoặc bấm **Publish app**.
 3. Vào **Credentials → Create credentials → OAuth client ID** và chọn loại **Web application**:
-   - **Authorized JavaScript origins** (ô trên): thêm địa chỉ site, ví dụ `https://ten-site.netlify.app`. Không có dấu `/` ở cuối. Thêm cả `http://localhost:8000` (và `http://localhost:8787` nếu chạy `npm run dev`) khi chạy thử trên máy.
+   - **Authorized JavaScript origins** (ô trên): thêm địa chỉ site, ví dụ `https://sotaytuvung.io.vn`. Không có dấu `/` ở cuối. Thêm cả `http://localhost:8000` (và `http://localhost:8787` nếu chạy `npm run dev`) khi chạy thử trên máy.
    - **Authorized redirect URIs** (ô dưới): **để trống**.
 4. Copy Client ID (dạng `xxxx.apps.googleusercontent.com`). Mở ứng dụng → **Tạo file mới** → dán mã → lưu thành file. Trên điện thoại, có thể chép file `vocabnote-client-id.txt` từ máy tính sang (Zalo, email, cáp USB…) rồi chọn file đó.
 
@@ -262,7 +260,6 @@ vocab-app/
 ├── server/worker.js, server/gate.js cổng kiểm tra người dùng + chuyển tiếp vdict (Cloudflare Worker)
 ├── server/                          xác minh Google ID token, phiên đăng nhập, danh sách người dùng (D1), trang đăng nhập/quản trị
 ├── wrangler.jsonc, package.json     cấu hình Cloudflare (build, file tĩnh, cơ sở dữ liệu D1)
-├── netlify/, netlify.toml, _redirects  bản Netlify cũ (giữ trong thời gian chuyển)
 ├── scripts/build.mjs                bước build
 ├── dev-server.py                    chạy thử trên máy, có chuyển tiếp vdict
 ├── sw.js, manifest.webmanifest      chạy offline, cài như app

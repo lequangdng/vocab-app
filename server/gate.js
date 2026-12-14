@@ -134,7 +134,7 @@ export async function handle(req, { env, db, next, ctx }) {
       return json(d);
     }
     if (p === '/api/admin/import' && req.method === 'POST') {
-      // Nhập danh sách người dùng (vd: chép từ trang quản trị cũ trên Netlify, hoặc file đã xuất). Không xoá ai đang có.
+      // Nhập danh sách người dùng (file đã tải về từ trang quản trị). Không xoá ai đang có.
       if (!sameOrigin(req, url)) return json({ message: 'Yêu cầu không hợp lệ' }, 400);
       let b = {};
       try { b = await req.json(); } catch { return json({ message: 'Nội dung không phải JSON hợp lệ' }, 400); }

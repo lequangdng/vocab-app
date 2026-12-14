@@ -68,7 +68,7 @@ export function createDB(d1) {
           at = excluded.at, count = requests.count + 1`, normEmail(email), name || '', now, now)).run();
     },
     async deleteRequest(email) { await (await q(`DELETE FROM requests WHERE email = ?`, normEmail(email))).run(); },
-    // Nhập yêu cầu chờ duyệt (khi chuyển dữ liệu từ Netlify): giữ nguyên số lần và thời điểm
+    // Nhập yêu cầu chờ duyệt (khi nhập danh sách từ file): giữ nguyên số lần và thời điểm
     async putRequest(r) {
       await (await q(`INSERT INTO requests (email, name, at, first, count) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(email) DO UPDATE SET name = excluded.name, at = MAX(requests.at, excluded.at), first = MIN(requests.first, excluded.first),

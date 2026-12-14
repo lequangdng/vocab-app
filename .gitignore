@@ -1,6 +1,5 @@
 node_modules/
 dist/
-.netlify/
 .env
 __pycache__/
 .wrangler/

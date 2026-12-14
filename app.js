@@ -329,7 +329,7 @@ function dictLinks(w) {
 /* ---------- Tra từ điển vdict.com ----------
    Trình duyệt không cho trang web đọc trực tiếp vdict.com (CORS), nên ứng dụng gọi qua
    đường dẫn cùng tên miền "vdict/…". Trên Cloudflare, server/gate.js chuyển tiếp đường dẫn này
-   tới https://vdict.com/… (Netlify cũ: file _redirects). Khi chạy thử trên máy, dev-server.py cũng có sẵn đường dẫn này. */
+   tới https://vdict.com/… Khi chạy thử trên máy, dev-server.py cũng có sẵn đường dẫn này. */
 const VDICT = 'https://vdict.com/';
 const vdictPath = w => encodeURIComponent(w.trim().replace(/\s+/g, ' ')) + ',1,0,0.html';
 const vdictUrl = w => VDICT + vdictPath(w);

@@ -139,9 +139,8 @@ textarea{min-height:76px;resize:vertical}
     <div class="toolbar"><a class="btn sm" href="/api/admin/data?download=1">Tải danh sách về máy (JSON)</a>
       <label class="btn sm">Nhập từ file…<input type="file" id="impFile" accept=".json,application/json" hidden></label></div>
     <p class="note">Tải về để sao lưu. Nhập danh sách sẽ <b>thêm hoặc cập nhật</b> người dùng, không xoá ai đang có.</p>
-    <details><summary>Chuyển danh sách từ trang quản trị cũ (Netlify)</summary>
-      <ol class="note"><li>Mở <b>trang cũ</b> (vd: <code>https://vocabyourown.netlify.app/api/admin/data</code>) bằng tài khoản quản trị.</li>
-        <li>Bấm Ctrl+A rồi Ctrl+C để chép toàn bộ nội dung, dán vào ô dưới đây.</li><li>Bấm <b>Nhập danh sách</b>.</li></ol>
+    <details><summary>Dán nội dung danh sách để nhập</summary>
+      <p class="note">Dán nội dung file danh sách (JSON) đã tải về, rồi bấm <b>Nhập danh sách</b>.</p>
       <textarea id="impText" placeholder='{"users":[…],"requests":[…],"admins":[…]}'></textarea>
       <div style="margin-top:8px"><button class="btn primary sm" id="impBtn">Nhập danh sách</button></div></details></section>
   <p class="note">Quản trị viên được khai báo trong biến <code>ADMIN_EMAILS</code> của Worker trên Cloudflare và luôn được phép dùng ứng dụng. Dữ liệu từ vựng của mỗi người nằm trong Google Drive riêng của họ; trang này chỉ quản lý quyền đăng nhập.</p>
