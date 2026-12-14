@@ -31,25 +31,21 @@ Trong lúc học:
 
 Dùng máy công cộng: học xong bấm **Đăng xuất & xoá dữ liệu trên máy này**. Dữ liệu trên Drive vẫn nguyên.
 
-## Tra từ điển (vdict.com + Naver + tudien.net)
-Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. Ứng dụng tra **cùng lúc 3 từ điển Anh–Việt** rồi tổng hợp lại:
-- **vdict.com**: nghĩa kèm giải thích, câu ví dụ có bản dịch, cụm từ, lưu ý sử dụng, đồng nghĩa / trái nghĩa;
-- **Naver** (english.dict.naver.com, Anh–Việt): nghĩa theo từ loại, ví dụ ngắn có bản dịch, cụm từ chứa từ đó;
-- **tudien.net**: nghĩa Anh–Việt kèm ví dụ, định nghĩa tiếng Anh, từ đồng nghĩa, kết hợp từ (collocation).
+## Tra từ điển (nguồn mở + AI, v1.22)
+Trong **Thêm từ vựng mới**, gõ từ rồi bấm **Tra từ điển**. Ứng dụng tổng hợp từ 3 nguồn, đều hợp pháp:
+- **Wiktionary tiếng Việt** (vi.wiktionary.org, giấy phép CC BY-SA 4.0): phiên âm, nghĩa tiếng Việt theo từ loại, ví dụ có bản dịch, thành ngữ. Phần lớn dữ liệu Anh–Việt ở đây đến từ dự án Từ điển tiếng Việt miễn phí (FVDP).
+- **Free Dictionary API** (dictionaryapi.dev, dữ liệu Wiktionary tiếng Anh, CC BY-SA): bản ghi âm người bản xứ, định nghĩa Anh–Anh, đồng nghĩa / trái nghĩa.
+- **AI** (Claude, mặc định Haiku 5.5 – rẻ nhất): soạn thêm nghĩa tiếng Việt, 1–2 câu ví dụ có dịch cho mỗi nghĩa, ghi chú cách dùng (dạng từ, lỗi hay gặp), cụm từ, kết hợp từ, đồng/trái nghĩa. Chỉ chạy cho người được quản trị viên cho dùng AI (xem *Cài đặt AI tại `/admin`*).
 
-Cách tổng hợp (khách quan, không trang nào được ưu tiên cố định):
-- **Luân phiên**: thứ tự 3 trang thay đổi theo từng từ tra, nên không trang nào luôn đứng đầu.
-- **Đồng thuận trước**: nghĩa mà nhiều trang cùng nêu (so từng ý, bỏ dấu) được ghép làm một và xếp lên trước, kèm nhãn số trang và tên trang, vd **3/3 · Naver · tudien · vdict**. Các mục chỉ một trang có thì xếp **xen kẽ** giữa các trang (trang A mục 1, trang B mục 1, trang C mục 1, trang A mục 2…).
-- **Câu chữ của nghĩa gộp**: chọn cách ghi giống các cách ghi còn lại nhiều nhất ("trung tâm" nhất); hoà thì theo thứ tự luân phiên. Riêng khi tudien.net chỉ khác trang khác ở dấu (trang này hay ghi "â" thay cho "ã"), dùng cách ghi của trang kia.
-- **Phiên âm, từ loại, đồng nghĩa**: chọn theo đa số; hoà thì theo thứ tự luân phiên.
-- **Ví dụ, cụm từ, định nghĩa tiếng Anh, kết hợp từ, lưu ý**: xếp xen kẽ giữa các trang; mỗi mục có nhãn nguồn nhỏ.
-- Dòng **Đóng góp** cho biết mỗi trang góp bao nhiêu mục vào kết quả đang hiện và phiên âm lấy theo trang nào.
-- **Điền tự động** điền các ô còn trống bằng tối đa 5 nghĩa được nhiều trang xác nhận nhất; 2 câu ví dụ ưu tiên lấy từ 2 trang khác nhau.
-- Dòng **Tổng hợp từ** cho biết trang nào có kết quả (✓), trang nào không có từ này hoặc không đọc được (gạch ngang); bấm tên trang để mở trang gốc. Một trang lỗi không làm hỏng kết quả của các trang còn lại.
+Cách hoạt động:
+- Dữ liệu mở hiện ngay; phần AI hiện tiếp sau vài giây (dòng *AI đang soạn…*). Người không được dùng AI vẫn có kết quả từ nguồn mở, kèm dòng ghi lý do.
+- **Mỗi từ chỉ tốn tiền AI một lần**: kết quả được lưu trên server (bảng D1 `dict_cache`) và dùng chung cho mọi người, kể cả người không có quyền dùng AI. Dữ liệu mở được làm mới sau 30 ngày.
+- Chi phí AI khoảng **10–15 đồng mỗi từ mới** với Haiku (khoảng 300 đồng với Sonnet). Mỗi người tra tối đa 60 từ mới bằng AI mỗi ngày (quản trị viên đổi được), không tính vào số lượt AI viết truyện / kiểm tra câu.
+- **Tổng hợp**: nghĩa mà nhiều nguồn cùng nêu (so từng ý, bỏ dấu) được ghép làm một và xếp lên trước, kèm nhãn số nguồn và tên nguồn, vd **2/3 · AI · Wiktionary**; các mục còn lại xếp xen kẽ giữa các nguồn, mỗi mục ghi rõ nguồn. Phiên âm theo đa số; nếu các nguồn ghi khác nhau thì ưu tiên AI (Anh–Mỹ), rồi Wiktionary.
+- **Điền tự động** điền các ô còn trống: phiên âm, từ loại, tối đa 5 nghĩa được nhiều nguồn xác nhận nhất, ghi chú, đồng/trái nghĩa và 2 câu ví dụ có dịch. Bấm **+ Nghĩa / + Ví dụ / + Ghi chú** để chèn từng mục.
+- Cuối bảng có dòng ghi nguồn và giấy phép (CC BY-SA) theo yêu cầu của Wiktionary, cùng các liên kết **vdict.com, Naver, tudien.net, Cambridge, Oxford…** để tự mở trang và đối chiếu. Ứng dụng **không đọc hay sao chép nội dung** của các trang này.
 
-Bấm **+ Nghĩa / + Ví dụ / + Ghi chú** để chèn từng mục.
-
-> Trình duyệt không cho trang web đọc trực tiếp các trang từ điển, nên trang gọi qua đường dẫn của chính nó: `/vdict/…`, `/dict/naver?q=…`, `/dict/tudien?q=…`. Server (Cloudflare Worker, `server/gate.js`) chuyển tiếp tới trang gốc, chỉ cho người đã đăng nhập, và giữ kết quả 1 ngày trong bộ nhớ đệm. Nếu trang chạy ở nơi khác không hỗ trợ chuyển tiếp, ứng dụng dùng từ điển Anh–Anh dự phòng.
+> Trình duyệt gọi `/api/dict?q=…` (dữ liệu mở + phần AI đã lưu) và `/api/dict/ai` (nhờ AI soạn) trên server của ứng dụng (`server/dict.js`), chỉ cho người đã đăng nhập. Khi chạy thử bằng `dev-server.py` (không có server), nút Tra từ điển dùng từ điển Anh–Anh dự phòng.
 
 ## Phân tích ngữ pháp trong câu ví dụ
 Mỗi câu ví dụ có 3 phần: **câu tiếng Anh**, **dịch nghĩa**, **phân tích ngữ pháp**. Phần phân tích ghi các điểm ngữ pháp của từ/cụm từ trong câu: dạng từ, vị trí, cấu trúc đi kèm, thì...
@@ -125,7 +121,7 @@ Sau đó có thể:
 Có 2 thẻ: **Đoạn văn từ sổ từ vựng** và **Dán văn bản của bạn**.
 
 **Đoạn văn từ sổ từ vựng** – bước 1 chọn cách tạo đoạn văn, bước 2 chọn tuỳ chọn:
-- **Ghép câu ví dụ**: nối các câu ví dụ có sẵn của từng từ (từ chưa có ví dụ thì lấy câu trên vdict.com) bằng từ nối. Nhanh, không cần AI, nhưng các câu có thể không liên quan chặt chẽ với nhau.
+- **Ghép câu ví dụ**: nối các câu ví dụ có sẵn của từng từ (từ chưa có ví dụ thì lấy câu có dịch từ từ điển của ứng dụng: Wiktionary tiếng Việt hoặc mục AI đã có người tra) bằng từ nối. Nhanh, không cần AI, nhưng các câu có thể không liên quan chặt chẽ với nhau.
 - **AI viết truyện**: AI (Claude của Anthropic, chạy qua server) viết một câu chuyện/đoạn văn mạch lạc, logic có dùng các từ đang học, kèm dịch nghĩa từng câu và 3 câu hỏi đọc hiểu trắc nghiệm có giải thích. Tuỳ chọn: số từ (4–12), trình độ (A2, B1, B2, C1), thể loại (truyện ngắn, đời sống, hội thoại, bài báo, thư, nhật ký), độ dài (~110 / ~180 / ~300 từ) và chủ đề (không bắt buộc). Mỗi tài khoản có số lượt mỗi ngày (mặc định 20, quản trị viên gấp 5). Chỉ dùng được trên sotaytuvung.io.vn khi quản trị viên đã khai báo khoá AI (xem bảng biến của Worker).
 
 Với đoạn văn đã tạo:
@@ -160,7 +156,7 @@ Bấm nút **?** ở góc trên, hoặc vào **Hướng dẫn** (menu bên trái
 | Kiểm tra ngữ pháp | LanguageTool (api.languagetool.org) | Câu bạn kiểm tra |
 | Nhận dạng chữ viết tay | Google Input Tools | Nét chữ trên bảng viết |
 | Nói thành chữ | Dịch vụ nhận dạng giọng nói của trình duyệt (Chrome dùng của Google) | Giọng nói khi bấm micro |
-| Tra từ điển | vdict.com, Naver (dict.naver.com), tudien.net | Từ cần tra |
+| Tra từ điển | Wiktionary tiếng Việt, Free Dictionary API (dictionaryapi.dev); AI: Claude API của Anthropic – gọi từ server | Từ cần tra |
 | AI viết truyện (Đọc hiểu) | Claude API của Anthropic, gọi từ server | Các từ được chọn (từ, loại từ, nghĩa ngắn), trình độ, thể loại, chủ đề – không gửi email hay dữ liệu khác |
 | Kiểm tra bằng AI (Đặt câu, Hình ảnh) | Claude API của Anthropic, gọi từ server | Câu bạn viết, từ đang học và nghĩa của nó |
 | Dịch câu (Dán văn bản của bạn) | Google Dịch (dự phòng MyMemory) | Các câu khi bấm Hiện dịch nghĩa |
@@ -204,7 +200,7 @@ Trong ứng dụng có thêm các kiểm tra sau:
 
 Worker còn có `/api/ai/status`, `/api/ai/story`, `/api/ai/grammar` cho **AI viết truyện** và **Kiểm tra bằng AI** (chỉ người đã đăng nhập; khoá AI nằm trên server, trình duyệt không thấy; số lượt dùng lưu trong bảng `ai_usage` của D1). Quản trị viên chọn mô hình và người được dùng AI tại `/admin` (xem *Cài đặt AI tại `/admin`* bên dưới).
 
-Worker còn chuyển tiếp `/vdict/…`, `/dict/naver`, `/dict/tudien` tới vdict.com, Naver và tudien.net cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
+Worker còn có `/api/dict` và `/api/dict/ai` cho nút **Tra từ điển** (chỉ cho người đã đăng nhập; xem *Tra từ điển*).
 
 **Biến của Worker** (Cloudflare → Workers & Pages → `vocab-app` → Settings → Variables and Secrets; khai ở mục này, không phải mục *Build → Variables and secrets*):
 
@@ -227,9 +223,10 @@ Mục **Trí tuệ nhân tạo (AI)** ở trang `/admin`:
 - **Ai được dùng AI**: *Chỉ người được chọn* (mặc định), *Tất cả người dùng* (trừ người bị chặn riêng) hoặc *Tắt AI* (không ai dùng được, kể cả quản trị viên). Quản trị viên luôn được dùng, trừ khi tắt AI.
 - **Số lượt mỗi người mỗi ngày** (0–1000), ưu tiên hơn biến `AI_DAILY_LIMIT`.
 - Cột **AI** trong danh sách người dùng: bấm để cho phép / chặn từng người, nút **Hạn mức** đặt số lượt riêng; xem số lượt hôm nay, số lượt và chi phí 30 ngày.
-- Thống kê 30 ngày: tổng lượt, tổng chi phí (USD, quy đổi đồng), chia theo tính năng và mô hình.
+- **Tra từ điển bằng AI** (v1.22): chọn mô hình riêng cho phần AI của Tra từ điển (mặc định Haiku 5.5) và số từ mới mỗi người được tra bằng AI mỗi ngày (mặc định 60).
+- Thống kê 30 ngày: tổng lượt, tổng chi phí (USD, quy đổi đồng), chia theo tính năng (viết truyện, kiểm tra câu, tra từ điển) và mô hình.
 
-Dữ liệu nằm trong D1: `ai_users` (quyền và hạn mức riêng từng người), `ai_log` (mỗi lần gọi AI: người dùng, thời điểm, tính năng, mô hình, số token, chi phí USD). Nhật ký chi phí này là nền tảng để sau này tính tiền người dùng. Cài đặt chung lưu trong bảng `config` (`ai_model`, `ai_access`, `ai_limit`).
+Dữ liệu nằm trong D1: `ai_users` (quyền và hạn mức riêng từng người), `ai_log` (mỗi lần gọi AI: người dùng, thời điểm, tính năng, mô hình, số token, chi phí USD). Nhật ký chi phí này là nền tảng để sau này tính tiền người dùng. Cài đặt chung lưu trong bảng `config` (`ai_model`, `ai_access`, `ai_limit`, `ai_dict_model`, `ai_dict_limit`). Kết quả tra từ điển lưu trong `dict_cache`.
 
 ### Quản lý mã kết nối tại `/admin`
 Mục **Mã kết nối Google (Client ID)** của trang quản trị:
@@ -278,7 +275,7 @@ Mở địa chỉ site bằng trình duyệt, rồi cài như ứng dụng:
 ```bash
 python3 dev-server.py
 ```
-Sau đó mở http://localhost:8000. `dev-server.py` có sẵn các đường chuyển tiếp từ điển (`/vdict/`, `/dict/naver`, `/dict/tudien`). Khi chạy cách này, **không có cổng kiểm tra người dùng**: ứng dụng tự nhận ra không có server và chạy như v1.6.
+Sau đó mở http://localhost:8000. Khi chạy cách này, **không có cổng kiểm tra người dùng**: ứng dụng tự nhận ra không có server và chạy như v1.6.
 
 Muốn chạy thử cả cổng kiểm tra (giống trên Cloudflare): tạo file `.dev.vars` (không đưa lên GitHub) chứa `GOOGLE_CLIENT_ID=…` và `ADMIN_EMAILS=…`, rồi chạy `npm install` và `npm run dev`, mở http://localhost:8787.
 
@@ -289,12 +286,13 @@ vocab-app/
 ├── visual.js                        học từ vựng qua hình ảnh & video
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        cấu hình phía trình duyệt (không chứa Client ID)
-├── server/worker.js, server/gate.js cổng kiểm tra người dùng + chuyển tiếp từ điển (Cloudflare Worker)
+├── server/worker.js, server/gate.js cổng kiểm tra người dùng (Cloudflare Worker)
 ├── server/ai.js                     AI viết đoạn văn luyện đọc + kiểm tra câu bằng AI (Claude API, thư viện @anthropic-ai/sdk)
+├── server/dict.js                   tra từ điển: Wiktionary tiếng Việt + Free Dictionary + AI soạn mục từ, lưu đệm D1
 ├── server/                          xác minh Google ID token, phiên đăng nhập, danh sách người dùng (D1), trang đăng nhập/quản trị
 ├── wrangler.jsonc, package.json     cấu hình Cloudflare (build, file tĩnh, cơ sở dữ liệu D1)
 ├── scripts/build.mjs                bước build
-├── dev-server.py                    chạy thử trên máy, có chuyển tiếp từ điển
+├── dev-server.py                    chạy thử trên máy (không có server: không đăng nhập, AI, từ điển Anh–Việt)
 ├── sw.js, manifest.webmanifest      chạy offline, cài như app
 ├── vendor/xlsx.full.min.js          thư viện đọc/ghi Excel (SheetJS, Apache-2.0)
 └── icons/                           biểu tượng

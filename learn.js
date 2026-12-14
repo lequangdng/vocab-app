@@ -413,11 +413,11 @@ const LOWER_OK = /^(The|A|An|We|She|He|They|It|This|That|These|Those|My|Our|Your
 const readSrc = () => modeOpts('reading').source;
 const curP = () => Read.tab === 'custom' ? Read.customOut : Read.passage;
 function readingPool(src) { return idsToPool(buildQueue(src, 0)); }
-async function vdictExample(word) {
+async function dictExample(word) {
+  // Câu ví dụ có dịch từ từ điển của ứng dụng (Wiktionary tiếng Việt, hoặc mục AI đã có người tra) – xem app.js dictFetch
   try {
-    const v = await Promise.race([vdictLookup(word), sleep(7000).then(() => ({}))]);
-    if (!v.found) return null;
-    for (const s of v.senses) for (const m of s.items) for (const e of m.examples) if (e.en && wordRegex(word).test(e.en)) return { en: e.en, vi: e.vi };
+    const D = await Promise.race([dictFetch(word, 7000), sleep(7000).then(() => null)]);
+    for (const r of D?.sources || []) for (const s of r.senses || []) for (const m of s.items) for (const e of m.examples) if (e.en && e.vi && wordRegex(word).test(e.en)) return { en: e.en, vi: e.vi };
   } catch { /* bỏ qua */ }
   return null;
 }
@@ -451,12 +451,12 @@ async function genExamples() {
   const noEx = shuffle(pool.filter(w => !withEx.includes(w)));
   const chosen = [...withEx, ...noEx].slice(0, Read.n);
   const items = [], skipped = [];
-  let fromVdict = 0;
+  let fromDict = 0;
   await Promise.all(chosen.map(async w => {
     const own = shuffle(w.examples.filter(e => wordRegex(w.word).test(e.en)))[0];
     if (own) { items.push({ w, en: own.en, vi: own.vi }); return; }
-    const ex = await vdictExample(w.word);
-    if (ex) { items.push({ w, ...ex }); fromVdict++; } else skipped.push(w.word);
+    const ex = await dictExample(w.word);
+    if (ex) { items.push({ w, ...ex }); fromDict++; } else skipped.push(w.word);
   }));
   Read.busy = false;
   if (items.length < 2) { Read.passage = null; renderReading(); toast('Chưa đủ câu ví dụ để tạo đoạn văn. Hãy thêm câu ví dụ cho các từ (hoặc dùng Tra từ điển), hoặc chọn cách “AI viết truyện”.', 'error'); return; }
@@ -474,7 +474,7 @@ async function genExamples() {
     return { en, vi };
   });
   const tag = readSrc().startsWith('tag:') ? readSrc().slice(4) : '';
-  Read.passage = newPassage({ kind: 'ex', title: tag ? `Chủ đề: ${tag}` : 'Đoạn văn ghép từ câu ví dụ', sentences, ids: order.map(it => it.w.id), skipped, fromVdict });
+  Read.passage = newPassage({ kind: 'ex', title: tag ? `Chủ đề: ${tag}` : 'Đoạn văn ghép từ câu ví dụ', sentences, ids: order.map(it => it.w.id), skipped, fromDict });
   renderReading();
   logPractice('reading');
 }
@@ -505,7 +505,7 @@ async function genAI() {
   renderReading();
   logPractice('reading');
 }
-function newPassage(o) { return { skipped: [], fromVdict: 0, missing: [], questions: [], meta: [], showVi: false, quiz: null, comp: null, ...o }; }
+function newPassage(o) { return { skipped: [], fromDict: 0, missing: [], questions: [], meta: [], showVi: false, quiz: null, comp: null, ...o }; }
 
 /* ---------- Văn bản của bạn ---------- */
 function analyzeCustom() {
@@ -580,7 +580,7 @@ function genSetupHTML() {
     </div>
     <div class="r-go">
       <button type="button" class="btn primary lg" data-l="r-gen" ${Read.busy || (ai && !aiReady()) ? 'disabled' : ''}>${icon('sparkle', 'sm')}${Read.busy ? (ai ? 'AI đang viết…' : 'Đang tạo…') : Read.passage ? 'Tạo đoạn văn khác' : 'Tạo đoạn văn'}</button>
-      <span class="small muted">${ai ? 'AI viết trong khoảng 10–30 giây. Nội dung do AI tạo có thể chưa hoàn hảo.' : 'Thiếu câu ví dụ thì lấy câu từ vdict.com.'}</span>
+      <span class="small muted">${ai ? 'AI viết trong khoảng 10–30 giây. Nội dung do AI tạo có thể chưa hoàn hảo.' : 'Thiếu câu ví dụ thì lấy câu có dịch từ từ điển của ứng dụng.'}</span>
     </div>
   </section>`;
 }
@@ -665,7 +665,7 @@ function readingCardHTML(P) {
     <div class="r-gloss">${words.map(w => `<div class="g-item">${speakBtn(w.word)}<div><b>${esc(w.word)}</b>${w.ipa ? ` <span class="muted small">${esc(w.ipa)}</span>` : ''} ${posTag(w.pos)}<div class="small">${esc(shortMeaning(w, 80))}</div></div></div>`).join('')}</div>` : ''}`}
     ${P.skipped.length ? `<p class="tiny muted">Chưa có câu ví dụ nên chưa đưa vào đoạn văn: ${P.skipped.map(esc).join(', ')}.</p>` : ''}
     ${P.missing.length ? `<p class="tiny muted">AI chưa dùng được các từ: ${P.missing.map(esc).join(', ')}.</p>` : ''}
-    ${P.kind === 'ex' ? `<p class="tiny muted">Đoạn văn được ghép từ câu ví dụ trong sổ của bạn${P.fromVdict ? ` và ${P.fromVdict} câu từ vdict.com` : ''}, nên các câu có thể không liên quan chặt chẽ với nhau. Muốn một câu chuyện liền mạch, hãy chọn <b>AI viết truyện</b>.</p>` : ''}
+    ${P.kind === 'ex' ? `<p class="tiny muted">Đoạn văn được ghép từ câu ví dụ trong sổ của bạn${P.fromDict ? ` và ${P.fromDict} câu từ từ điển (Wiktionary tiếng Việt / AI)` : ''}, nên các câu có thể không liên quan chặt chẽ với nhau. Muốn một câu chuyện liền mạch, hãy chọn <b>AI viết truyện</b>.</p>` : ''}
     ${P.kind === 'ai' ? `<p class="tiny muted">Đoạn văn do AI viết từ danh sách từ của bạn – có thể còn sai sót nhỏ.</p>` : ''}
   </section>`;
 }
@@ -1476,7 +1476,7 @@ function helpHTML() {
       <p>Mục <b>Từ vựng</b> là nơi chứa mọi từ của bạn. Gõ vào ô tìm kiếm để tìm theo từ, nghĩa, ghi chú hay ví dụ; lọc theo chủ đề hoặc sắp xếp theo ý muốn. Chạm vào một từ để xem đầy đủ: nghĩa, phát âm (thường và chậm), ghi chú cách dùng, đồng nghĩa, câu ví dụ, và nút <b>Thu âm</b> để so giọng của bạn với giọng chuẩn.</p>
       <p>Các từ được tự xếp vào nhóm <b>Mới</b> → <b>Đang học</b> → <b>Đã thuộc</b>, cùng nhóm <b>Đến hạn ôn</b> (hôm nay cần ôn) và <b>★ Đánh dấu</b> (từ bạn gắn sao). Bấm <b>Các nhóm từ này là gì?</b> ngay dưới hàng nhóm để xem giải thích chi tiết.</p></details>
     <details><summary>Thêm và sửa từ</summary>
-      <p>Bấm <b>+ Thêm từ</b> (hoặc phím <kbd>N</kbd> trên máy tính). <b>Tra từ điển</b> tra cùng lúc vdict.com, Naver và tudien.net rồi tổng hợp khách quan: nghĩa được nhiều trang cùng nêu xếp lên trước (nhãn <b>3/3</b>, <b>2/3</b> kèm tên trang), các mục còn lại xếp xen kẽ giữa 3 trang, mỗi mục ghi rõ nguồn. Bấm <b>+ Nghĩa</b>, <b>+ Ví dụ</b> để chèn từng phần hoặc <b>Điền tự động</b> để điền hết. Mỗi câu ví dụ có câu tiếng Anh, dịch nghĩa và phân tích ngữ pháp (nút <b>✨ Gợi ý</b> viết sẵn bản nháp). Thêm <b>chủ đề</b> để sau này học theo chủ đề.</p></details>
+      <p>Bấm <b>+ Thêm từ</b> (hoặc phím <kbd>N</kbd> trên máy tính). <b>Tra từ điển</b> lấy dữ liệu mở (Wiktionary tiếng Việt, Free Dictionary) và, nếu tài khoản được dùng AI, nhờ AI soạn thêm nghĩa tiếng Việt, ví dụ có dịch, ghi chú cách dùng. Nghĩa được nhiều nguồn cùng nêu xếp lên trước (nhãn <b>2/3</b> kèm tên nguồn), mỗi mục ghi rõ nguồn. Các nút vdict.com, Naver, tudien.net bên dưới để tự đối chiếu. Bấm <b>+ Nghĩa</b>, <b>+ Ví dụ</b> để chèn từng phần hoặc <b>Điền tự động</b> để điền hết. Mỗi câu ví dụ có câu tiếng Anh, dịch nghĩa và phân tích ngữ pháp (nút <b>✨ Gợi ý</b> viết sẵn bản nháp). Thêm <b>chủ đề</b> để sau này học theo chủ đề.</p></details>
     <details><summary>Trang Học: chọn từ để học</summary>
       <p>Khung màu tím ở đầu trang là <b>cài đặt chung</b> cho mọi thẻ học và trò chơi:</p>
       <ul><li><b>Học từ nào?</b>: nhóm từ muốn học (đến hạn ôn, chưa thuộc, hay sai, mới thêm, đã đánh dấu, theo chủ đề…). Số trong ngoặc là số từ của nhóm. Bấm <b>Xem danh sách … từ</b> ngay bên dưới để xem các từ đó; chạm vào một từ để mở thông tin của từ.</li>

@@ -177,6 +177,10 @@ section h3{margin:16px 0 4px;font-size:14.5px}
     </div>
     <h3>3. Số lượt mỗi người mỗi ngày</h3>
     <div class="ai-row"><input type="number" id="aiLimit" min="0" max="1000"><span class="small muted" id="aiLimitNote"></span></div>
+    <h3>4. Tra từ điển bằng AI</h3>
+    <p class="note" style="margin:2px 0 8px">Khi bấm <b>Tra từ điển</b>, ứng dụng lấy dữ liệu mở (Wiktionary, Free Dictionary – miễn phí) rồi nhờ AI soạn thêm nghĩa tiếng Việt, ví dụ, ghi chú cho người được dùng AI. Mỗi từ chỉ tốn tiền AI <b>một lần</b>: kết quả được lưu lại và dùng chung cho mọi người. Không tính vào số lượt ở mục 3.</p>
+    <div class="ai-row"><label class="small" for="aiDictModel">Mô hình</label><select id="aiDictModel" style="border:1.5px solid var(--border);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--text)"></select>
+      <input type="number" id="aiDictLimit" min="0" max="1000"><span class="small muted">từ mới/người/ngày (quản trị viên gấp 5)</span></div>
     <div class="ai-row" style="margin-top:14px"><button class="btn primary" id="aiSave">Lưu cài đặt AI</button><span class="small muted">Có hiệu lực trong khoảng 1 phút.</span></div>
     <h3>Thống kê 30 ngày</h3><div class="ai-sum" id="aiSum"></div><div class="note" id="aiKinds" style="margin-top:8px"></div>
   </section>
@@ -312,6 +316,7 @@ load();
 const VND = 26000;
 const money = usd => usd >= 0.995 ? usd.toFixed(2) + ' US$' : usd > 0 ? '≈ ' + Math.round(usd * VND).toLocaleString('vi-VN') + ' đ' : '0 đ';
 const EST = { 'claude-opus-5-5': [0.035, 0.065, 0.02, 0.035], 'claude-sonnet-5-5': [0.018, 0.033, 0.01, 0.018], 'claude-haiku-5-5': [0.001, 0.002, 0.0006, 0.001] };
+const EST_DICT = { 'claude-opus-5-5': 0.025, 'claude-sonnet-5-5': 0.012, 'claude-haiku-5-5': 0.0005 };
 function aiEff(u) {
   if (!AI) return { on: false };
   const r = AI.users[u.email] || { allowed: null, daily: 0, today: 0, n30: 0, cost30: 0 };
@@ -321,7 +326,7 @@ function aiEff(u) {
 function aiCell(u) {
   if (!AI) return '…';
   const e = aiEff(u), r = e.r;
-  const stat = '<span class="small">' + (e.on ? 'Hôm nay ' + r.today + '/' + e.lim + (r.daily > 0 ? ' (riêng)' : '') + ' · ' : '') + '30 ngày: ' + r.n30 + ' lượt · ' + money(r.cost30) + '</span>';
+  const stat = '<span class="small">' + (e.on ? 'Hôm nay ' + r.today + '/' + e.lim + (r.daily > 0 ? ' (riêng)' : '') + (r.dictToday ? ', tra ' + r.dictToday + ' từ' : '') + ' · ' : '') + '30 ngày: ' + r.n30 + ' lượt · ' + money(r.cost30) + '</span>';
   if (u.admin) return '<span class="pill ai-on" style="cursor:default">' + (AI.access === 'off' ? 'AI đang tắt' : 'Luôn được dùng') + '</span>' + stat;
   if (u.status === 'blocked') return '<span class="small">—</span>';
   return '<div class="ai-line"><button class="ai-sw ' + (e.on ? 'on' : '') + '" role="switch" aria-checked="' + e.on + '" data-ai="toggle" data-e="' + esc(u.email) + '" title="Bấm để ' + (e.on ? 'tắt' : 'bật') + ' AI cho người này"' + (AI.access === 'off' ? ' disabled' : '') + '><i></i>' + (e.on ? 'Đang bật' : 'Đang tắt') + '</button><button class="btn sm" style="padding:2px 8px" data-ai="limit" data-e="' + esc(u.email) + '" title="Đặt số lượt AI riêng mỗi ngày (không bật/tắt quyền)">Hạn mức</button></div>' + stat;
@@ -337,7 +342,7 @@ function aiSummary() {
   const us = Object.values(AI.users), n = us.reduce((a, r) => a + r.n30, 0), c = us.reduce((a, r) => a + r.cost30, 0), td = us.reduce((a, r) => a + r.today, 0);
   const allowedN = D.users.filter(u => u.status === 'active' && !D.admins.includes(u.email) && aiEff(u).on).length;
   $('#aiSum').innerHTML = [['Lượt dùng 30 ngày', n], ['Chi phí 30 ngày', money(c)], ['Lượt hôm nay', td], ['Người được dùng AI', allowedN + ' / ' + D.users.filter(u => u.status === 'active' && !D.admins.includes(u.email)).length]].map(([l, v]) => '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>').join('');
-  const KN = { story: 'Viết truyện', grammar: 'Kiểm tra câu' };
+  const KN = { story: 'Viết truyện', grammar: 'Kiểm tra câu', dict: 'Tra từ điển' };
   $('#aiKinds').innerHTML = AI.byKind.length ? AI.byKind.map(k => (KN[k.kind] || k.kind) + ' (' + esc(k.model) + '): ' + k.n + ' lượt, ' + money(k.cost)).join(' · ') + '. Chi phí tính theo số token thực tế, quy đổi 1 US$ ≈ ' + VND.toLocaleString('vi-VN') + ' đ.' : 'Chưa có lượt dùng AI nào.';
 }
 function renderAI() {
@@ -350,6 +355,8 @@ function renderAI() {
     + (AI.models.some(m => m.id === cur) ? '' : '<div class="note">Đang dùng mô hình từ biến AI_MODEL: <code>' + esc(cur) + '</code></div>');
   document.querySelectorAll('input[name=aiAcc]').forEach(i => { i.checked = i.value === AI.access; });
   $('#aiLimit').value = AI.limit;
+  $('#aiDictModel').innerHTML = AI.models.map(m => '<option value="' + m.id + '"' + (m.id === AI.dictModel ? ' selected' : '') + '>' + esc(m.name) + ' – ' + money(EST_DICT[m.id] || 0) + '/từ</option>').join('');
+  $('#aiDictLimit').value = AI.dictLimit;
   $('#aiLimitNote').textContent = 'lượt/người/ngày (quản trị viên gấp 5). 0 = không ai dùng được, trừ người có hạn mức riêng.';
   aiSummary();
 }
@@ -377,7 +384,9 @@ $('#aiSave').onclick = () => {
   const lim = $('#aiLimit').value.trim();
   if (!/^\\d+$/.test(lim) || +lim > 1000) { toast('Số lượt phải từ 0 đến 1000'); $('#aiLimit').focus(); return; }
   if (acc === 'off' && AI.access !== 'off' && !confirm('Tắt AI cho tất cả mọi người (kể cả quản trị viên)?')) return;
-  aiAct({ op: 'settings', model: aiPick || (AI.modelSource === 'admin' ? AI.model : ''), access: acc, limit: lim });
+  const dl = $('#aiDictLimit').value.trim();
+  if (!/^\\d+$/.test(dl) || +dl > 1000) { toast('Số từ tra bằng AI phải từ 0 đến 1000'); $('#aiDictLimit').focus(); return; }
+  aiAct({ op: 'settings', model: aiPick || (AI.modelSource === 'admin' ? AI.model : ''), access: acc, limit: lim, dictModel: $('#aiDictModel').value, dictLimit: dl });
 };
 loadAI();
 

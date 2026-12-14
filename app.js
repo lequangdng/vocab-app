@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.21.1';
+const APP_VERSION = '1.22.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -319,6 +319,8 @@ function dictLinks(w) {
   const q = encodeURIComponent(w.trim());
   return `<div class="dict-links">
     <a href="${vdictUrl(w)}" target="_blank" rel="noopener">${icon('ext', 'sm')}vdict.com</a>
+    <a href="https://en.dict.naver.com/english-vietnamese-dictionary/#/search?query=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Naver</a>
+    <a href="https://tudien.net/search?dictionary=en-vi&word=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}tudien.net</a>
     <a href="https://dictionary.cambridge.org/dictionary/english-vietnamese/${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Cambridge Anh–Việt</a>
     <a href="https://www.oxfordlearnersdictionaries.com/search/english/?q=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Oxford</a>
     <a href="https://translate.google.com/?sl=en&tl=vi&text=${q}" target="_blank" rel="noopener">${icon('ext', 'sm')}Google Dịch</a>
@@ -326,74 +328,23 @@ function dictLinks(w) {
   </div>`;
 }
 
-/* ---------- Tra từ điển vdict.com ----------
-   Trình duyệt không cho trang web đọc trực tiếp vdict.com (CORS), nên ứng dụng gọi qua
-   đường dẫn cùng tên miền "vdict/…". Trên Cloudflare, server/gate.js chuyển tiếp đường dẫn này
-   tới https://vdict.com/… Khi chạy thử trên máy, dev-server.py cũng có sẵn đường dẫn này. */
-const VDICT = 'https://vdict.com/';
-const vdictPath = w => encodeURIComponent(w.trim().replace(/\s+/g, ' ')) + ',1,0,0.html';
-const vdictUrl = w => VDICT + vdictPath(w);
-const VDICT_POS = { noun: 'noun', verb: 'verb', adjective: 'adjective', adverb: 'adverb', pronoun: 'pronoun', preposition: 'preposition',
-  conjunction: 'conjunction', interjection: 'interjection', phrasal_verb: 'phrasal verb', 'phrasal verb': 'phrasal verb', idiom: 'idiom', phrase: 'phrase' };
-async function vdictLookup(word) {
-  let r;
-  try { r = await fetch(new URL('vdict/' + vdictPath(word), location.href), { headers: { Accept: 'text/html' } }); }
-  catch { return { proxy: false }; }
-  const html = await r.text().catch(() => '');
-  // Không phải trang vdict (chưa có đường chuyển tiếp) → báo để dùng từ điển dự phòng
-  if (!/vdict/i.test(html.slice(0, 4000))) return { proxy: false };
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const txt = el => (el?.textContent || '').replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
-  const entry = doc.querySelector('article.word-entry, .word-entry');
-  if (!entry) return { proxy: true, found: false };
-  const out = {
-    proxy: true, found: true, url: vdictUrl(word),
-    word: txt(entry.querySelector('h1')) || word,
-    ipa: txt(entry.querySelector('.pronunciation .ipa, .ipa')),
-    summary: doc.querySelector('meta[name="description"]')?.content || '',
-    senses: [], phrases: [], notes: [], synonyms: [], antonyms: []
-  };
-  entry.querySelectorAll('section.unified-senses').forEach(sec => {
-    const dp = (sec.dataset.pos || '').toLowerCase();
-    const items = [...sec.querySelectorAll('li.meaning')].map(li => ({
-      main: txt(li.querySelector('.meaning-value strong')) || txt(li.querySelector('.meaning-value')),
-      alt: txt(li.querySelector('.unified-alternatives')).replace(/^[;,\s]+/, ''),
-      expl: txt(li.querySelector('.unified-explanation')),
-      examples: [...li.querySelectorAll('li.example')].map(ex => ({ en: txt(ex.querySelector('div:not(.translation)')), vi: txt(ex.querySelector('.translation')) })).filter(e => e.en)
-    })).filter(m => m.main);
-    if (items.length) out.senses.push({ pos: VDICT_POS[dp] || VDICT_POS[dp.replace(/\s+/g, '_')] || '', posVi: txt(sec.querySelector('.word-type')) || dp, items });
-  });
-  entry.querySelectorAll('.unified-phrases li.unified-phrase').forEach(li => {
-    out.phrases.push({ text: txt(li.querySelector('strong')), label: txt(li.querySelector('.unified-label')), mean: txt(li.querySelector('div')) });
-  });
-  entry.querySelectorAll('.unified-notes li').forEach(li => out.notes.push(txt(li)));
-  doc.querySelectorAll('.relation-group').forEach(g => {
-    const t = txt(g.querySelector('.relation-title')).toLowerCase();
-    const list = [...g.querySelectorAll('a')].map(a => txt(a)).filter(Boolean);
-    if (t.startsWith('từ đồng nghĩa') || t.startsWith('synonym')) out.synonyms = list.slice(0, 10);
-    if (t.startsWith('từ trái nghĩa') || t.startsWith('antonym')) out.antonyms = list.slice(0, 8);
-  });
-  if (!out.senses.length && !out.summary) out.found = false;
-  return out;
-}
-
-/* ---------- Tra 3 từ điển cùng lúc: vdict.com, Naver (Anh–Việt), tudien.net ----------
-   Máy chủ đọc hộ các trang này (xem server/gate.js: /vdict/…, /dict/naver, /dict/tudien).
-   Mỗi nguồn được chuyển về cùng một dạng, rồi mergeDict() gộp lại: nghĩa trùng nhau giữa các nguồn
-   được ghép làm một và xếp lên trước (càng nhiều nguồn cùng nêu thì càng đáng tin). */
+/* ---------- Tra từ điển: nguồn mở + AI ----------
+   Máy chủ (server/dict.js, đường dẫn /api/dict) lấy dữ liệu từ:
+   - Wiktionary tiếng Việt (CC BY-SA): phiên âm, nghĩa tiếng Việt theo từ loại, ví dụ có dịch, thành ngữ;
+   - Free Dictionary API (dữ liệu Wiktionary tiếng Anh, CC BY-SA): phiên âm, âm đọc, định nghĩa Anh–Anh, đồng/trái nghĩa;
+   - AI (Claude) soạn thêm nghĩa tiếng Việt, ví dụ có dịch, ghi chú, cụm từ – cho người được quản trị viên cho dùng AI.
+   Kết quả lưu ở máy chủ và dùng chung, nên mỗi từ chỉ tốn tiền AI một lần. vdict.com, Naver, tudien.net chỉ còn là liên kết để tự đối chiếu. */
+const vdictUrl = w => 'https://vdict.com/' + encodeURIComponent(w.trim().replace(/\s+/g, ' ')) + ',1,0,0.html';
 const DICT_SRC = {
-  vdict: { name: 'vdict.com', short: 'V', url: w => vdictUrl(w) },
-  naver: { name: 'Naver', short: 'N', url: w => 'https://en.dict.naver.com/english-vietnamese-dictionary/#/search?query=' + encodeURIComponent(w.trim()) },
-  tudien: { name: 'tudien.net', short: 'T', url: w => 'https://tudien.net/search?dictionary=en-vi&word=' + encodeURIComponent(w.trim()) }
+  wikt: { name: 'Wiktionary', url: w => 'https://vi.wiktionary.org/wiki/' + encodeURIComponent(w.trim().replace(/\s+/g, '_')) },
+  fdict: { name: 'Free Dictionary', url: w => 'https://en.wiktionary.org/wiki/' + encodeURIComponent(w.trim().replace(/\s+/g, '_')) },
+  ai: { name: 'AI', url: () => '' }
 };
-const DICT_ORDER = ['vdict', 'naver', 'tudien'];     // chỉ là thứ tự gọi; khi tổng hợp không trang nào được ưu tiên cố định (xem mergeDict)
-const POS_VI_KEY = [[/cụm động từ|phrasal/, 'phrasal verb'], [/thành ngữ|idiom/, 'idiom'], [/động từ|verb/, 'verb'], [/danh từ|noun/, 'noun'],
-  [/tính từ|adjective|^adj/, 'adjective'], [/phó từ|trạng từ|adverb|^adv/, 'adverb'], [/đại từ|pronoun/, 'pronoun'], [/giới từ|preposition/, 'preposition'],
-  [/liên từ|conjunction/, 'conjunction'], [/thán từ|interjection/, 'interjection'], [/cụm từ|phrase/, 'phrase']];
-function posKeyOf(raw) { const t = String(raw || '').toLowerCase().trim(); for (const [re, k] of POS_VI_KEY) if (re.test(t)) return k; return ''; }
+const DICT_ORDER = ['wikt', 'fdict', 'ai'];
+const DICT_CREDIT = `Nguồn: <a href="https://vi.wiktionary.org" target="_blank" rel="noopener">Wiktionary tiếng Việt</a> và <a href="https://dictionaryapi.dev" target="_blank" rel="noopener">Free Dictionary API</a>
+  (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.vi" target="_blank" rel="noopener">CC BY-SA 4.0</a>); mục <b>AI</b> do Claude soạn – hãy kiểm tra lại.`;
 const posLabelVi = k => (POS.find(p => p[0] === k)?.[1] || '').replace(/\s*\(.*\)$/, '') || 'Nghĩa khác';
-const plainText = h => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return d.textContent.replace(/\s+/g, ' ').trim(); };
-const deAccent = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+const deAccent = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
 const viKey = s => deAccent(String(s).toLowerCase()).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9;,\s]/g, ' ').replace(/\s+/g, ' ').trim();
 const viChunks = s => new Set(viKey(s).split(/[;,]/).map(x => x.trim()).filter(Boolean));
 const upFirst = s => s ? s[0].toUpperCase() + s.slice(1) : s;
@@ -408,110 +359,26 @@ function senseScore(a, b) {
   const s2 = m / (ta.size + tb.size - m);
   return Math.max(s1, s2 >= 0.6 ? s2 : s2 * 0.8);
 }
-const splitMain = s => { s = String(s).trim().replace(/\.$/, ''); const i = s.indexOf(';'); return i < 0 ? { main: s, alt: '' } : { main: s.slice(0, i).trim(), alt: s.slice(i + 1).trim() }; };
-async function fetchText(path, ms = 9000) {
+const emptySrc = (src, word) => ({ src, ok: true, found: false, url: DICT_SRC[src].url(word), word, ipa: '', audio: '', summary: '',
+  senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [] });
+const fixSrc = (r, word) => ({ ...emptySrc(r.src, word), ...r, url: DICT_SRC[r.src]?.url(word) || '' });
+// Dữ liệu mở (+ phần AI nếu từ này đã có người tra). Trả về null nếu trang không chạy trên server của ứng dụng.
+async function dictFetch(word, ms = 12000) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
   try {
-    const r = await fetch(new URL(path, location.href), { signal: ctl.signal });
-    return { ok: r.ok, status: r.status, type: r.headers.get('content-type') || '', text: await r.text() };
-  } finally { clearTimeout(t); }
+    const r = await fetch(new URL('api/dict?q=' + encodeURIComponent(word), location.href), { signal: ctl.signal, cache: 'no-store' });
+    if (!(r.headers.get('content-type') || '').includes('json')) return null;
+    const j = await r.json();
+    if (!r.ok) return { error: j.message || 'Lỗi ' + r.status, sources: [] };
+    return { ...j, sources: (j.sources || []).filter(x => DICT_SRC[x.src]).map(x => fixSrc(x, word)) };
+  } catch { return null; } finally { clearTimeout(t); }
 }
-const emptySrc = (src, word) => ({ src, ok: true, found: false, url: DICT_SRC[src].url(word), word, ipa: '', ipaUS: '', ipaUK: '', summary: '',
-  senses: [], phrases: [], notes: [], synonyms: [], antonyms: [], defsEn: [], colloc: [] });
-
-async function srcVdict(word) {
-  const v = await vdictLookup(word);
-  if (!v.proxy) return { ...emptySrc('vdict', word), ok: false };
-  if (!v.found) return emptySrc('vdict', word);
-  return { ...emptySrc('vdict', word), ...v, src: 'vdict', ok: true, url: vdictUrl(word),
-    senses: v.senses.map(s => ({ pos: s.pos || posKeyOf(s.posVi), items: s.items })) };
-}
-async function srcNaver(word) {
-  const out = emptySrc('naver', word);
-  const r = await fetchText('dict/naver?q=' + encodeURIComponent(word));
-  if (!r.ok || !r.type.includes('json')) return { ...out, ok: false };
-  const m = JSON.parse(r.text)?.searchResultMap?.searchResultListMap || {};
-  const want = word.trim().toLowerCase().replace(/\s+/g, ' ');
-  const entryOf = it => plainText(it.expEntry).toLowerCase().replace(/^to\s+/, '');
-  const items = m.WORD?.items || [];
-  const seen = new Set();
-  for (const it of items) {
-    const sig = (it.meansCollector || []).map(c => (c.means || []).map(x => x.value).join('|')).join('#');
-    if (seen.has(sig)) continue; seen.add(sig);
-    if (entryOf(it) === want) {
-      out.found = true;
-      const ph = (it.searchPhoneticSymbolList || []).map(p => p.symbolValue).find(Boolean);
-      if (ph && !out.ipa) out.ipa = '/' + ph + '/';
-      for (const c of it.meansCollector || []) {
-        const sItems = (c.means || []).map(x => ({ ...splitMain(plainText(x.value)), expl: '',
-          examples: x.exampleOri ? [{ en: plainText(x.exampleOri), vi: plainText(x.exampleTrans).replace(/^[-–]\s*/, '') }] : [] })).filter(x => x.main);
-        if (sItems.length) out.senses.push({ pos: posKeyOf(c.partOfSpeech2) || posKeyOf(c.partOfSpeech), items: sItems });
-      }
-    } else if (out.phrases.length < 5 && entryOf(it).includes(want)) {
-      const mean = (it.meansCollector || []).flatMap(c => (c.means || []).map(x => plainText(x.value).replace(/\.$/, ''))).slice(0, 2).join('; ');
-      if (mean) out.phrases.push({ text: plainText(it.expEntry), label: '', mean });
-    }
-  }
-  return out;
-}
-async function srcTudien(word) {
-  const out = emptySrc('tudien', word);
-  const r = await fetchText('dict/tudien?q=' + encodeURIComponent(word));
-  if (!r.ok || !/dictionary__display|tudien/i.test(r.text.slice(0, 20000))) return { ...out, ok: false };
-  const doc = new DOMParser().parseFromString(r.text, 'text/html');
-  const txt = el => (el?.textContent || '').replace(/\s+/g, ' ').trim();
-  doc.querySelectorAll('#dictionary__display .phonetics p').forEach(p => {
-    const t = txt(p), mm = /^(US|UK):\s*(\/[^/]+\/)/.exec(t);
-    if (mm) out[mm[1] === 'US' ? 'ipaUS' : 'ipaUK'] = mm[2];
-  });
-  // Các mục của trang nằm nối tiếp nhau sau tiêu đề <h3>, tới đường kẻ <hr>
-  const section = title => {
-    const h = [...doc.querySelectorAll('h3.dictionary__heading')].find(x => txt(x).toLowerCase() === title);
-    if (!h) return null;
-    const box = doc.createElement('div');
-    for (let n = h.nextSibling; n && !(n.nodeName === 'HR'); n = n.nextSibling) box.appendChild(n.cloneNode(true));
-    return box;
-  };
-  const ev = section('english - vietnamese dictionary');
-  if (ev) {
-    const head = /\/([^/]+)\//.exec(txt(ev.querySelector('i')));
-    if (head) out.ipa = '/' + head[1] + '/';
-    for (const li of ev.querySelectorAll(':scope > ul > li')) {
-      const pos = posKeyOf(txt(li.querySelector(':scope > b')));
-      const sItems = [...li.querySelectorAll(':scope > ul > li')].map(m => {
-        // Thành ngữ: dòng đỏ viết nghiêng, nghĩa nằm ở dòng con
-        if (m.querySelector(':scope > font i')) {
-          const mean = [...m.querySelectorAll(':scope > ul > li')].map(txt).filter(Boolean).join('; ');
-          if (out.phrases.length < 8 && mean) out.phrases.push({ text: txt(m.querySelector(':scope > font')), label: 'thành ngữ', mean });
-          return null;
-        }
-        const exs = [...m.querySelectorAll(':scope > ul > li')].map(e => {
-          const en = txt(e.querySelector('b')), all = txt(e);
-          return { en, vi: all.slice(all.indexOf(en) + en.length).replace(/^\s*:\s*/, '') };
-        }).filter(e => e.en);
-        return { ...splitMain(txt(m.querySelector(':scope > font'))), expl: '', examples: exs };
-      }).filter(x => x && x.main);
-      if (sItems.length) out.senses.push({ pos, items: sItems });
-    }
-  }
-  const th = section('thesaurus dictionary');
-  if (th) {
-    const line = [...th.querySelectorAll('div')].map(txt).find(t => t.includes(',')) || '';
-    out.synonyms = line.replace(/:$/, '').split(',').map(x => x.replace(/^(Colloq|Slang|Brit|US|Formal|Literary)\s+/i, '').trim()).filter(x => x && x.split(' ').length <= 3).slice(0, 10);
-  }
-  const co = section('collocation');
-  if (co) co.querySelectorAll('p').forEach(p => {
-    const label = txt(p.querySelector('u')).replace(/\.$/, ''), words = [...p.querySelectorAll('.ex b')].map(txt).join(' ').replace(/^\|\s*|\s*\|\s*$/g, '');
-    const ex = [...p.querySelectorAll('.excontent i')].map(txt).filter(Boolean)[0] || '';
-    if (label && words) out.colloc.push({ label, words, ex });
-  });
-  const cc = section('concise dictionary');
-  if (cc) {
-    const pos = posKeyOf(txt(cc.querySelector('.loaitu')));
-    cc.querySelectorAll('.dinhnghia').forEach(d => d.innerHTML.split(/<span class\s*=\s*['"]thutu['"]>\+<\/span>/).map(plainText).filter(Boolean).slice(0, 3).forEach(def => out.defsEn.push({ pos, def })));
-  }
-  out.found = !!(out.senses.length || out.defsEn.length);
-  return out;
+async function dictAiFetch(word) {
+  try {
+    const r = await fetch(new URL('api/dict/ai', location.href), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: word }) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok && j.source ? { source: fixSrc(j.source, word), left: j.left } : { error: j.message || 'AI chưa soạn được mục từ (lỗi ' + r.status + ').' };
+  } catch { return { error: 'Không kết nối được máy chủ để AI soạn mục từ.' }; }
 }
 
 /* Gộp kết quả các nguồn thành một mục từ — khách quan, không ưu tiên cố định trang nào:
@@ -565,9 +432,7 @@ function mergeDict(word, results) {
   for (const g of groups.values()) {
     for (const it of g.items) {
       // cách ghi đại diện: giống các cách ghi còn lại nhiều nhất; hoà thì theo thứ tự luân phiên
-      // tudien.net hay ghi sai dấu (vd "co giân" thay vì "co giãn"): nếu chỉ khác trang khác ở dấu thì nhường cách ghi của trang kia
-      const accentOnly = v => v.src === 'tudien' && it.variants.some(o => o !== v && viKey(o.full) === viKey(v.full) && o.full.toLowerCase() !== v.full.toLowerCase());
-      const sc = it.variants.map(v => ({ v, s: it.variants.reduce((n, o) => n + (o === v ? 0 : senseScore(v.full, o.full)), 0) - (accentOnly(v) ? 1 : 0) }));
+      const sc = it.variants.map(v => ({ v, s: it.variants.reduce((n, o) => n + (o === v ? 0 : senseScore(v.full, o.full)), 0) }));
       sc.sort((a, b) => b.s - a.s || pos(a.v.src) - pos(b.v.src));
       const rep = sc[0].v;
       it.main = upFirst(rep.main); it.alt = rep.alt; it.textSrc = rep.src;
@@ -605,13 +470,13 @@ function mergeDict(word, results) {
   M.found = !!(M.senses.length || M.summary || M.defsEn.length);
   return M;
 }
-async function lookupAll(word, onProgress) {
-  const fns = { vdict: srcVdict, naver: srcNaver, tudien: srcTudien };
-  const done = {};
-  const results = await Promise.all(DICT_ORDER.map(src => fns[src](word)
-    .catch(() => ({ ...emptySrc(src, word), ok: false }))
-    .then(r => { done[src] = r; onProgress?.(done); return r; })));
-  return mergeDict(word, results);
+function mergeAll(word, sources) {
+  const M = mergeDict(word, sources);
+  // Phiên âm: khi các nguồn ghi khác nhau (không có đa số), ưu tiên AI (Anh–Mỹ chuẩn) rồi tới Wiktionary
+  const pick = ['ai', 'wikt', 'fdict'].map(s => sources.find(r => r.src === s && r.found && r.ipa)).find(Boolean);
+  if (pick && (M.ipaSrcs?.length || 0) < 2) { M.ipa = '/' + pick.ipa.replace(/^[/[]|[/\]]$/g, '') + '/'; M.ipaSrcs = [pick.src]; }
+  M.audio = sources.find(r => r.audio)?.audio || '';
+  return M;
 }
 
 /* ---------- Gợi ý phân tích ngữ pháp cho câu ví dụ ----------
@@ -1623,30 +1488,44 @@ function addExampleRow(en = '', vi = '', gr = '') {
   $('#exList').appendChild(row);
 }
 
+const AI_DICT_NOTE = { no_key: 'quản trị viên chưa bật AI', off: 'quản trị viên đang tắt AI', not_allowed: 'tài khoản chưa được cấp quyền dùng AI', limit: 'đã hết số từ tra bằng AI hôm nay' };
 async function doLookup() {
   const word = $('#fWord').value.trim();
   const panel = $('#dictPanel');
   if (!word) { $('#fWord').focus(); return; }
   panel.classList.remove('hidden');
-  const prog = done => `<div class="dict-loading"><span class="spin" aria-hidden="true"></span><span>Đang tra “${esc(word)}” trên 3 từ điển…</span></div>
-    <div class="dict-srcs">${DICT_ORDER.map(s => `<span class="dsrc ${done[s] ? (done[s].found ? 'ok' : 'no') : 'wait'}">${DICT_SRC[s].name}</span>`).join('')}</div>`;
-  panel.innerHTML = prog({});
-  let M;
-  try { M = await lookupAll(word, done => { if ($('#fWord')?.value.trim() === word && panel.querySelector('.dict-loading')) panel.innerHTML = prog(done); }); }
-  catch { M = { sources: [], found: false }; }
-  if ($('#fWord')?.value.trim() !== word) return;   // người dùng đã đổi từ khác
-  if (M.found) { renderDict(panel, M, word); return; }
-  if (M.sources.some(r => r.ok)) {
-    panel.innerHTML = `<div class="row"><span class="muted">Không tìm thấy “${esc(word)}” trên vdict.com, Naver và tudien.net.</span><span class="spacer"></span><button type="button" class="icon-btn" data-dclose aria-label="Đóng">${icon('x')}</button></div>
-      <div class="small muted" style="margin-top:6px">Kiểm tra lại chính tả, hoặc tra ở các trang sau:</div>${dictLinks(word)}`;
+  const loading = t => `<div class="dict-loading"><span class="spin" aria-hidden="true"></span><span>${t}</span></div>`;
+  panel.innerHTML = loading(`Đang tra “${esc(word)}”…`);
+  const same = () => $('#fWord')?.value.trim() === word && !panel.classList.contains('hidden');
+  const D = await dictFetch(word);
+  if (!same()) return;   // người dùng đã đổi từ khác hoặc đóng bảng
+  if (!D) {
+    // Trang không chạy trên server của ứng dụng (vd chạy thử bằng dev-server.py) → từ điển Anh–Anh dự phòng
+    await renderEnDict(panel, word, `<div class="dict-note">${icon('ext', 'sm')}Từ điển Anh–Việt chỉ hoạt động khi trang chạy trên server của ứng dụng. Bên dưới là từ điển Anh–Anh dự phòng.</div>`);
+    return;
+  }
+  if (D.error) {
+    panel.innerHTML = `<div class="row"><span style="color:var(--danger)">${esc(D.error)}</span><span class="spacer"></span><button type="button" class="icon-btn" data-dclose aria-label="Đóng">${icon('x')}</button></div>${dictLinks(word)}`;
     panel.querySelector('[data-dclose]').onclick = () => panel.classList.add('hidden');
     return;
   }
-  // Không gọi được nguồn nào (trang không chạy trên server của ứng dụng / dev-server.py, hoặc mất mạng) → từ điển Anh–Anh dự phòng
-  await renderEnDict(panel, word, `<div class="dict-note">${icon('ext', 'sm')}Chưa đọc được các từ điển Anh–Việt từ trang này (chỉ hoạt động khi trang chạy trên server của ứng dụng hoặc <code>dev-server.py</code>).
-    <a href="${vdictUrl(word)}" target="_blank" rel="noopener">Mở “${esc(word)}” trên vdict.com</a>. Bên dưới là từ điển Anh–Anh dự phòng.</div>`);
+  const st = D.ai?.state;
+  const show = (sources, aiLine, pending = false) => {
+    const M = mergeAll(word, sources);
+    if (M.found) { renderDict(panel, M, word, aiLine); return; }
+    if (pending) { panel.innerHTML = loading(`Nguồn mở chưa có “${esc(word)}”. AI đang soạn mục từ…`); return; }
+    panel.innerHTML = `<div class="row"><span class="muted">Không tìm thấy “${esc(word)}”${st && st !== 'ready' && st !== 'can' ? ` (AI bổ sung: ${AI_DICT_NOTE[st] || 'chưa dùng được'})` : ''}.</span><span class="spacer"></span><button type="button" class="icon-btn" data-dclose aria-label="Đóng">${icon('x')}</button></div>
+      <div class="small muted" style="margin-top:6px">Kiểm tra lại chính tả, hoặc tra ở các trang sau:</div>${dictLinks(word)}`;
+    panel.querySelector('[data-dclose]').onclick = () => panel.classList.add('hidden');
+  };
+  if (st !== 'can') { show(D.sources, st && st !== 'ready' ? `<span class="muted">AI bổ sung: ${AI_DICT_NOTE[st] || 'chưa dùng được'}.</span>` : ''); return; }
+  show(D.sources, `<span class="spin sm" aria-hidden="true"></span> AI đang soạn thêm nghĩa tiếng Việt, ví dụ và ghi chú…`, true);
+  const A = await dictAiFetch(word);
+  if (!same()) return;
+  if (A.error) { show(D.sources, `<span style="color:var(--danger)">${esc(A.error)}</span>`); return; }
+  show([...D.sources, A.source], `${icon('sparkle', 'sm')} Đã thêm mục do AI soạn${Number.isFinite(A.left) ? ` · hôm nay còn tra được ${A.left} từ mới bằng AI` : ''}.`);
 }
-function renderDict(panel, v, word) {
+function renderDict(panel, v, word, aiLine = '') {
   const nSrc = v.sources.filter(r => r.found).length;
   const senses = v.senses.slice(0, 5).map(s => ({ ...s, items: s.items.slice(0, 6) }));
   const flat = [];
@@ -1661,18 +1540,20 @@ function renderDict(panel, v, word) {
   const contrib = Object.fromEntries(v.order.map(s => [s, 0]));
   flat.forEach(m => m.srcs.forEach(s => contrib[s]++));
   [...v.phrases.slice(0, 6), ...v.defsEn, ...v.colloc, ...v.notes].forEach(x => contrib[x.src]++);
-  const srcLine = [...v.sources].sort((a, b) => (v.order.indexOf(a.src) + 1 || 9) - (v.order.indexOf(b.src) + 1 || 9)).map(r => `<a class="dsrc ${r.found ? 'ok' : 'no'}" href="${esc(r.url)}" target="_blank" rel="noopener" title="${r.found ? 'Có kết quả' : r.ok ? 'Không có từ này' : 'Không đọc được trang này'}">${DICT_SRC[r.src].name}</a>`).join('');
+  const srcLine = [...v.sources].sort((a, b) => DICT_ORDER.indexOf(a.src) - DICT_ORDER.indexOf(b.src)).map(r => { const t = `title="${r.found ? 'Có kết quả' : r.ok ? 'Không có từ này' : 'Không đọc được nguồn này'}"`;
+    return r.url ? `<a class="dsrc ${r.found ? 'ok' : 'no'}" href="${esc(r.url)}" target="_blank" rel="noopener" ${t}>${DICT_SRC[r.src].name}</a>` : `<span class="dsrc ${r.found ? 'ok' : 'no'}" ${t}>${DICT_SRC[r.src].name}${r.model ? ` <span class="small muted">(${esc(r.model.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2'))})</span>` : ''}</span>`; }).join('');
   panel.innerHTML = `
     <div class="row">
       <h4>${esc(v.word)}</h4>${v.ipa ? `<span class="muted">${esc(v.ipa)}</span>` : ''}
-      ${speakBtn(v.word)}
+      ${speakBtn(v.word)}${v.audio ? `<button type="button" class="icon-btn speak" id="dAudio" title="Nghe bản ghi âm người bản xứ">${icon('headphones')}</button>` : ''}
       <span class="spacer"></span>
       <button type="button" class="btn sm primary" id="dFill">${icon('sparkle', 'sm')}Điền tự động</button>
       <button type="button" class="icon-btn" id="dClose" aria-label="Đóng">${icon('x')}</button>
     </div>
     <div class="dict-srcs" style="margin-top:6px"><span class="small muted">Tổng hợp từ:</span>${srcLine}</div>
+    ${aiLine ? `<div class="small dict-ai" style="margin-top:4px">${aiLine}</div>` : ''}
     ${nSrc > 1 ? `<div class="small muted" style="margin-top:4px">Đóng góp: ${v.order.map(s => `${DICT_SRC[s].name} <b>${contrib[s]}</b> mục`).join(' · ')}${v.ipaSrcs?.length ? ` · phiên âm theo ${v.ipaSrcs.map(s => DICT_SRC[s].name).join(', ')}` : ''}</div>` : ''}
-    <div class="small muted" style="margin-top:2px">Nghĩa được nhiều trang cùng nêu xếp trước; các mục còn lại xếp xen kẽ giữa các trang. Bấm <b>+ Nghĩa</b> / <b>+ Ví dụ</b> để chèn vào ô tương ứng.</div>
+    <div class="small muted" style="margin-top:2px">Nghĩa được nhiều nguồn cùng nêu xếp trước; các mục còn lại xếp xen kẽ giữa các nguồn. Bấm <b>+ Nghĩa</b> / <b>+ Ví dụ</b> để chèn vào ô tương ứng.</div>
     ${senses.length ? '' : v.summary ? `<div class="dict-meaning">${esc(v.summary)}</div>` : ''}
     ${senses.map(s => `<div class="dict-meaning"><span class="pos vd">${esc(s.posVi)}</span>
       ${s.items.map(m => `<div class="dict-def"><div class="txt"><b>${esc(m.main)}</b>${m.alt ? `<span class="muted">; ${esc(m.alt)}</span>` : ''} ${badge(m)}
@@ -1694,8 +1575,10 @@ function renderDict(panel, v, word) {
       ${v.notes.map((n, i) => `<div class="dict-def"><div class="txt">${esc(n.text)} ${tag(n.src)}</div><div class="btns"><button type="button" class="mini" data-dn="${i}">+ Ghi chú</button></div></div>`).join('')}</div>` : ''}
     ${v.synonyms.length ? `<div style="margin-top:10px"><b class="small">Đồng nghĩa:</b> ${v.synonyms.map(s => `<button type="button" class="syn" data-dsyn="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
     ${v.antonyms.length ? `<div style="margin-top:6px"><b class="small">Trái nghĩa:</b> ${v.antonyms.map(s => `<button type="button" class="syn" data-dant="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
+    <div class="small muted dict-credit">${DICT_CREDIT}</div>
     ${dictLinks(word)}`;
   $('#dClose').onclick = () => panel.classList.add('hidden');
+  $('#dAudio')?.addEventListener('click', () => new Audio(v.audio).play().catch(() => toast('Không phát được âm thanh', 'error')));
   const addList = (sel, val) => { const cur = splitList($(sel).value); if (!cur.includes(val)) $(sel).value = [...cur, val].join(', '); };
   const hasEx = () => $$('#exList .ex-en').some(t => t.value.trim());
   const collocLine = c => `${c.label}: ${c.words}`;
@@ -1724,13 +1607,13 @@ function renderDict(panel, v, word) {
     if (!$('#fSyn').value.trim() && v.synonyms.length) $('#fSyn').value = v.synonyms.slice(0, 6).join(', ');
     if (!$('#fAnt').value.trim() && v.antonyms.length) $('#fAnt').value = v.antonyms.slice(0, 4).join(', ');
     if (!hasEx()) {
-      // 2 ví dụ có bản dịch, ưu tiên lấy từ 2 trang khác nhau
+      // 2 ví dụ có bản dịch, ưu tiên lấy từ 2 nguồn khác nhau
       const exs = picked.flatMap(m => m.examples).sort((a, b) => (b.vi ? 1 : 0) - (a.vi ? 1 : 0) || a.k - b.k);
       const two = []; for (const e of exs) if (two.length < 2 && !two.some(x => x.src === e.src)) two.push(e);
       for (const e of exs) if (two.length < 2 && !two.includes(e)) two.push(e);
       two.forEach(ex => addExampleRow(ex.en, ex.vi)); cleanEmptyExamples();
     }
-    toast(`Đã điền thông tin tổng hợp từ ${nSrc} từ điển. Hãy kiểm tra lại!`, 'success');
+    toast(`Đã điền thông tin tổng hợp từ ${nSrc} nguồn. Hãy kiểm tra lại!`, 'success');
   };
 }
 async function renderEnDict(panel, word, note = '') {

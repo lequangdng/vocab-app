@@ -10,6 +10,7 @@ import { COOKIE, getCookie, readSession, signSession, setCookieHeader, clearCook
 import { normEmail, validEmail } from './db-d1.js';
 import { loginPage, setupPage, adminPage } from './pages.js';
 import { aiConfig, aiStatus, aiStory, aiGrammar, aiAdminData, aiAdminUpdate } from './ai.js';
+import { dictGet, dictAi } from './dict.js';
 
 // Các file công khai (trang đăng nhập cần biểu tượng; trình duyệt tự tải manifest để cài app)
 export const PUBLIC_FILES = ['/icons/', '/manifest.webmanifest', '/favicon.ico'];
@@ -40,37 +41,8 @@ async function access(db, email, C) {
   return !u ? 'none' : u.status === 'blocked' ? 'blocked' : 'active';
 }
 
-/* Tra từ điển: trình duyệt không đọc thẳng được các trang từ điển (CORS), nên máy chủ đọc hộ:
-     /vdict/…              → https://vdict.com/…
-     /dict/naver?q=từ      → từ điển Anh–Việt của Naver (dict.naver.com, dữ liệu JSON)
-     /dict/tudien?q=từ     → https://tudien.net (Anh–Việt, Anh–Anh, đồng nghĩa, kết hợp từ)
-   Kết quả được giữ 1 ngày trong bộ nhớ đệm của Cloudflare: nhiều người tra cùng một từ thì trang gốc chỉ bị hỏi 1 lần. */
-const UA = 'Mozilla/5.0 (compatible; VocabNote)';
-export function dictTarget(url) {
-  const p = url.pathname;
-  if (p.startsWith('/vdict/')) return { target: 'https://vdict.com/' + p.slice('/vdict/'.length) + url.search, headers: { accept: 'text/html' }, name: 'vdict.com' };
-  const q = (url.searchParams.get('q') || '').trim().replace(/\s+/g, ' ');
-  if (!q || q.length > 80) return null;
-  if (p === '/dict/naver') return { target: 'https://dict.naver.com/api3/envi/search?m=pc&range=all&query=' + encodeURIComponent(q),
-    headers: { accept: 'application/json', referer: 'https://en.dict.naver.com/' }, name: 'Naver' };
-  if (p === '/dict/tudien') return { target: 'https://tudien.net/search?dictionary=en-vi&word=' + encodeURIComponent(q), headers: { accept: 'text/html' }, name: 'tudien.net' };
-  return null;
-}
-async function dictProxy(t, ctx) {
-  const cache = globalThis.caches?.default;
-  const key = new Request(t.target);
-  if (cache) { const hit = await cache.match(key).catch(() => null); if (hit) return hit; }
-  let r;
-  try { r = await fetch(t.target, { headers: { 'user-agent': UA, 'accept-language': 'vi,en;q=0.8', ...t.headers } }); }
-  catch (e) { return new Response('Không kết nối được ' + t.name + ': ' + e.message, { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' } }); }
-  const body = await r.arrayBuffer();
-  const type = r.headers.get('content-type') || 'text/html; charset=utf-8';
-  if (cache && r.ok) {
-    const put = cache.put(key, new Response(body.slice(0), { status: 200, headers: { 'content-type': type, 'cache-control': 'public, max-age=86400' } })).catch(() => {});
-    if (ctx?.waitUntil) ctx.waitUntil(put); else await put;
-  }
-  return new Response(body, { status: r.status, headers: { 'content-type': type, 'cache-control': 'private, max-age=86400' } });
-}
+/* Tra từ điển: dữ liệu mở (Wiktionary tiếng Việt, Free Dictionary API) + AI bổ sung – xem server/dict.js.
+   (Từ v1.22 không còn đọc hộ vdict.com / Naver / tudien.net; ứng dụng chỉ mở liên kết tới các trang đó để đối chiếu.) */
 
 /**
  * @param {Request} req
@@ -132,9 +104,25 @@ export async function handle(req, { env, db, d1, next, ctx }) {
     return json({ email: S.email, name: S.name || '', isAdmin: a === 'admin', clientId: C.clientId, contact: C.contact });
   }
 
-  if ((p.startsWith('/vdict/') || p.startsWith('/dict/')) && req.method === 'GET') {
-    const t = dictTarget(url);
-    return t ? dictProxy(t, ctx) : json({ error: 'bad_request' }, 400);
+  // ---------- Tra từ điển (server/dict.js) ----------
+  if (p === '/api/dict' || p === '/api/dict/ai') {
+    const baseURL = ['localhost', '127.0.0.1'].includes(url.hostname) && env('AI_BASE_URL') ? env('AI_BASE_URL') : undefined;
+    try {
+      const cfg = await aiConfig({ env, db, d1, email: S.email, isAdmin: a === 'admin' });
+      if (p === '/api/dict' && req.method === 'GET') {
+        const r = await dictGet({ q: url.searchParams.get('q'), d1, cfg, ua: `VocabNote/1.0 (${url.origin}; dictionary lookup)`,
+          fetchImpl: ['localhost', '127.0.0.1'].includes(url.hostname) && env('DICT_FETCH_URL') ? (u, o) => fetch(env('DICT_FETCH_URL') + '?u=' + encodeURIComponent(u), o) : undefined });
+        return json(r.body, r.status);
+      }
+      if (p === '/api/dict/ai' && req.method === 'POST') {
+        if (!sameOrigin(req, url)) return json({ error: 'bad_request', message: 'Yêu cầu không hợp lệ' }, 400);
+        let b = {};
+        try { b = await req.json(); } catch { /* ignore */ }
+        const r = await dictAi({ q: b.q, d1, cfg, baseURL });
+        return json(r.body, r.status);
+      }
+    } catch (e) { return json({ error: 'server', message: 'Lỗi máy chủ: ' + e.message }, 500); }
+    return json({ error: 'not_found' }, 404);
   }
 
   // ---------- AI viết đoạn văn luyện đọc (server/ai.js) ----------

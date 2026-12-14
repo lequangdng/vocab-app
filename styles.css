@@ -1214,3 +1214,9 @@ dialog.mopt-dlg{width:min(520px,calc(100% - 32px))}
 .ag-better{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px dashed var(--border)}
 .ag-better>div{flex:1;min-width:0}
 .ag-cta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--primary-soft)}
+/* v1.22 – tra từ điển nguồn mở + AI */
+.dtag.t-ai{background:var(--primary-soft,#eef2ff);color:var(--primary)}
+.dict-ai{display:flex;align-items:center;gap:6px;color:var(--primary)}
+.dict-ai .spin{width:13px;height:13px;border-radius:50%;border:2px solid color-mix(in srgb,var(--primary) 30%,transparent);border-top-color:var(--primary);animation:gateSpin .8s linear infinite;flex:none;display:inline-block}
+.dict-credit{margin-top:10px;line-height:1.5}
+.dict-credit a{color:inherit}

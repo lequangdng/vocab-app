@@ -2,6 +2,7 @@
 // Gọi Claude API (Anthropic) từ server, khoá API nằm trong secret ANTHROPIC_API_KEY của Worker – trình duyệt không bao giờ thấy khoá.
 //   GET  /api/ai/status → { enabled, left, limit }
 //   POST /api/ai/story  → { title, title_vi, sentences:[{en,vi}], used:[{word,form}], questions:[{q,options,answer,explain}] }
+//   (Tra từ điển bằng AI: server/dict.js, dùng chung cài đặt & nhật ký chi phí ở đây, kind 'dict')
 //   POST /api/ai/grammar → phân tích sâu một câu người học đặt (Đặt câu với từ vựng, Học qua hình ảnh): lỗi, câu sửa, cách dùng từ, cấu trúc, câu hay hơn
 // Quản trị viên cài đặt tại /admin (lưu trong D1): mô hình Claude, ai được dùng AI (người được chọn / tất cả / tắt),
 // số lượt mỗi ngày (chung và riêng từng người). Bảng D1: ai_usage (đếm lượt theo ngày), ai_users (quyền & hạn mức riêng),
@@ -32,8 +33,8 @@ const SCHEMA = {
   additionalProperties: false
 };
 
-const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);   // ngày theo giờ Việt Nam
+export const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+export const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);   // ngày theo giờ Việt Nam
 
 // Các mô hình quản trị viên được chọn (giá USD / 1 triệu token: gửi đi / nhận về)
 export const AI_MODELS = [
@@ -42,29 +43,33 @@ export const AI_MODELS = [
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', in: 0.10, out: 0.50, tag: 'Rẻ nhất, nhanh nhất' }
 ];
 export const AI_ACCESS = ['selected', 'all', 'off'];
-const modelOf = id => AI_MODELS.find(m => id && String(id).startsWith(m.id)) || null;
+export const modelOf = id => AI_MODELS.find(m => id && String(id).startsWith(m.id)) || null;
 const costOf = (model, u) => { const m = modelOf(model); return m ? ((+u?.input_tokens || 0) + (+u?.cache_creation_input_tokens || 0) * 1.25 + (+u?.cache_read_input_tokens || 0) * 0.1) * m.in / 1e6 + (+u?.output_tokens || 0) * m.out / 1e6 : 0; };
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS ai_usage (email TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (email, day))`,
   `CREATE TABLE IF NOT EXISTS ai_users (email TEXT PRIMARY KEY, allowed INTEGER, daily INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, updated_by TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, model TEXT NOT NULL, in_tok INTEGER NOT NULL DEFAULT 0, out_tok INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 1)`,
-  `CREATE INDEX IF NOT EXISTS ai_log_at ON ai_log (at)`
+  `CREATE INDEX IF NOT EXISTS ai_log_at ON ai_log (at)`,
+  `CREATE TABLE IF NOT EXISTS dict_cache (word TEXT PRIMARY KEY, open TEXT NOT NULL DEFAULT '', open_at INTEGER NOT NULL DEFAULT 0, ai TEXT NOT NULL DEFAULT '', ai_at INTEGER NOT NULL DEFAULT 0, ai_model TEXT NOT NULL DEFAULT '')`
 ];
+export const AI_DICT_DEFAULT_MODEL = 'claude-haiku-5-5';
 const readyFor = new WeakMap();
-const ensure = d1 => { let r = readyFor.get(d1); if (!r) { r = d1.batch(TABLES.map(q => d1.prepare(q))).catch(e => { readyFor.delete(d1); throw e; }); readyFor.set(d1, r); } return r; };
+export const ensure = d1 => { let r = readyFor.get(d1); if (!r) { r = d1.batch(TABLES.map(q => d1.prepare(q))).catch(e => { readyFor.delete(d1); throw e; }); readyFor.set(d1, r); } return r; };
 
 // Cài đặt chung (quản trị viên đặt tại /admin; chưa đặt thì dùng biến của Worker, rồi tới mặc định)
 export async function aiGlobal(env, db) {
   const get = k => db.getConfig(k).catch(() => '');
-  const [m, acc, lim] = await Promise.all([get('ai_model'), get('ai_access'), get('ai_limit')]);
+  const [m, acc, lim, dm, dl] = await Promise.all([get('ai_model'), get('ai_access'), get('ai_limit'), get('ai_dict_model'), get('ai_dict_limit')]);
   const envModel = env('AI_MODEL');
   const model = modelOf(m) ? m : envModel || AI_DEFAULT_MODEL;
   const envLimit = Math.max(0, parseInt(env('AI_DAILY_LIMIT') || '20', 10) || 0);
   return {
     key: env('ANTHROPIC_API_KEY'), model, modelSource: modelOf(m) ? 'admin' : envModel ? 'env' : 'default', envModel,
     access: AI_ACCESS.includes(acc) ? acc : 'selected',
-    limit: /^\d+$/.test(lim) ? +lim : envLimit, limitSource: /^\d+$/.test(lim) ? 'admin' : 'env'
+    limit: /^\d+$/.test(lim) ? +lim : envLimit, limitSource: /^\d+$/.test(lim) ? 'admin' : 'env',
+    // Tra từ điển: AI soạn mục từ (mặc định Haiku – rẻ nhất), số từ MỚI mỗi người mỗi ngày (từ đã có trong bộ nhớ đệm không tính)
+    dictModel: modelOf(dm) ? dm : AI_DICT_DEFAULT_MODEL, dictLimit: /^\d+$/.test(dl) ? +dl : 60
   };
 }
 // Cài đặt cho một tài khoản: có được dùng AI không, bao nhiêu lượt/ngày
@@ -74,15 +79,15 @@ export async function aiConfig({ env, db, d1, email, isAdmin }) {
   const u = await d1.prepare(`SELECT allowed, daily FROM ai_users WHERE email = ?`).bind(email).first();
   const allowed = G.access !== 'off' && (isAdmin || (G.access === 'all' ? !(u && u.allowed === 0) : !!(u && u.allowed === 1)));
   const limit = u && +u.daily > 0 ? +u.daily : isAdmin ? G.limit * 5 : G.limit;
-  return { key: G.key, model: G.model, access: G.access, allowed, limit, d1, email };
+  return { key: G.key, model: G.model, access: G.access, allowed, limit, d1, email, dictModel: G.dictModel, dictLimit: isAdmin ? G.dictLimit * 5 : G.dictLimit };
 }
 
-async function usage(d1, email, day) {
+export async function usage(d1, email, day) {
   await ensure(d1);
   const r = await d1.prepare(`SELECT count FROM ai_usage WHERE email = ? AND day = ?`).bind(email, day).first();
   return r ? +r.count || 0 : 0;
 }
-async function bump(d1, email, day) {
+export async function bump(d1, email, day) {
   await d1.prepare(`INSERT INTO ai_usage (email, day, count) VALUES (?, ?, 1) ON CONFLICT(email, day) DO UPDATE SET count = count + 1`).bind(email, day).run();
   await d1.prepare(`DELETE FROM ai_usage WHERE day < ?`).bind(new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10)).run();
 }
@@ -156,7 +161,7 @@ export async function aiStory({ d1, email, cfg, body, baseURL }) {
 }
 
 // Gọi Claude, trả về { msg, data } (data = JSON theo schema) hoặc { error: { status, body } }
-async function askClaude({ cfg, kind, baseURL, system, schema, prompt, effort, cut, refusal }) {
+export async function askClaude({ cfg, kind, baseURL, system, schema, prompt, effort, cut, refusal }) {
   const client = new Anthropic({ apiKey: cfg.key, ...(baseURL ? { baseURL } : {}), maxRetries: 1, timeout: 90e3 });
   let msg;
   try {
@@ -255,10 +260,10 @@ export async function aiAdminData({ env, db, d1 }) {
     d1.prepare(`SELECT kind, model, SUM(ok) AS n, SUM(cost) AS cost FROM ai_log WHERE at >= ? GROUP BY kind, model`).bind(since).all()
   ]);
   const per = {};
-  const row = e => per[e] ||= { allowed: null, daily: 0, today: 0, n30: 0, cost30: 0 };
+  const row = e => per[e] ||= { allowed: null, daily: 0, today: 0, dictToday: 0, n30: 0, cost30: 0 };
   for (const u of users.results || []) Object.assign(row(u.email), { allowed: u.allowed === null || u.allowed === undefined ? null : +u.allowed, daily: +u.daily || 0 });
   for (const a of agg.results || []) Object.assign(row(a.email), { n30: +a.n || 0, cost30: +a.cost || 0 });
-  for (const t of todayRows.results || []) row(t.email).today = +t.count || 0;
+  for (const t of todayRows.results || []) { if (String(t.email).startsWith('dict:')) row(t.email.slice(5)).dictToday = +t.count || 0; else row(t.email).today = +t.count || 0; }
   const byKind = (tot.results || []).map(r => ({ kind: r.kind, model: r.model, n: +r.n || 0, cost: +r.cost || 0 }));
   const { key, ...rest } = G;
   return { ...rest, keySet: !!key, models: AI_MODELS, users: per, byKind };
@@ -267,6 +272,12 @@ export async function aiAdminUpdate({ env, db, d1, body, by, valid }) {
   const b = body || {};
   if (b.op === 'settings') {
     if ('model' in b) { if (b.model && !modelOf(b.model)) return { status: 400, body: { message: 'Mô hình không hợp lệ' } }; await db.setConfig('ai_model', b.model || ''); }
+    if ('dictModel' in b) { if (b.dictModel && !modelOf(b.dictModel)) return { status: 400, body: { message: 'Mô hình không hợp lệ' } }; await db.setConfig('ai_dict_model', b.dictModel || ''); }
+    if ('dictLimit' in b) {
+      const v = b.dictLimit === '' || b.dictLimit === null ? '' : String(b.dictLimit).trim();
+      if (v && !(/^\d+$/.test(v) && +v <= 1000)) return { status: 400, body: { message: 'Số từ tra bằng AI phải từ 0 đến 1000' } };
+      await db.setConfig('ai_dict_limit', v);
+    }
     if ('access' in b) { if (!AI_ACCESS.includes(b.access)) return { status: 400, body: { message: 'Chế độ không hợp lệ' } }; await db.setConfig('ai_access', b.access); }
     if ('limit' in b) {
       const v = b.limit === '' || b.limit === null ? '' : String(b.limit).trim();
