@@ -102,7 +102,7 @@ Gợi ý học hôm nay (có nút bắt đầu ngay), các chỉ số kèm thanh
   - ảnh tải từ máy hoặc chụp bằng điện thoại. Ảnh này được thu nhỏ còn 480px rồi lưu ngay trong file dữ liệu.
 - Hình được lưu trong trường `pics` của từ, trong `vocab-data.json` trên Google Drive.
 - **Đặt câu theo hình**: gõ phím, viết tay hoặc nói. Sau đó có thể:
-  - kiểm tra ngữ pháp (LanguageTool) và xem phân tích cách dùng từ;
+  - kiểm tra ngữ pháp thông thường (LanguageTool) và xem phân tích cách dùng từ, hoặc **Kiểm tra bằng AI** để phân tích sâu (xem mục Đặt câu với từ vựng);
   - dịch nghĩa câu bằng Google Dịch (dự phòng: MyMemory). Bản dịch sửa lại được;
   - thu âm và so sánh với giọng đọc chuẩn;
   - lưu câu cùng bản dịch làm câu ví dụ.
@@ -116,7 +116,9 @@ Chọn một từ trong sổ, rồi đặt câu bằng một trong 3 cách:
 
 Sau đó có thể:
 - **Đọc to** câu vừa viết.
-- **Kiểm tra ngữ pháp**: lỗi được gạch chân, kèm **giải thích bằng tiếng Việt**, gợi ý sửa (bấm để sửa ngay) và phân tích ngữ pháp của từ trong câu. Thông báo gốc tiếng Anh vẫn xem được khi bấm *Thông báo gốc*.
+- Kiểm tra câu, chia làm 2 phần (cũng có ở **Học qua hình ảnh, video**):
+  - **Phần 1 – Kiểm tra ngữ pháp** (thông thường, miễn phí, LanguageTool): lỗi được gạch chân, kèm **giải thích bằng tiếng Việt**, gợi ý sửa (bấm để sửa ngay) và phân tích ngữ pháp của từ trong câu. Thông báo gốc tiếng Anh vẫn xem được khi bấm *Thông báo gốc*.
+  - **Phần 2 – Kiểm tra bằng AI** (phân tích sâu, dùng 1 lượt AI): điểm 0–10 kèm nhận xét, câu đã sửa (bấm **Dùng câu đã sửa**), từng lỗi với loại lỗi (thì, mạo từ, giới từ, hoà hợp chủ–động, kết hợp từ, trật tự từ…) và lời giải thích, đánh giá **cách dùng từ đang học** đúng nghĩa chưa, **phân tích cấu trúc câu**, **độ tự nhiên & văn phong**, 2 **câu hay hơn** kèm dịch nghĩa (bấm để dùng), bản dịch câu của bạn. Ở Học qua hình ảnh, AI kiểm tra theo đúng nghĩa đang luyện.
 - **Lưu làm câu ví dụ** cho từ đó.
 
 ## Ứng dụng đọc hiểu (Học → Luyện dùng từ trong câu)
@@ -160,6 +162,7 @@ Bấm nút **?** ở góc trên, hoặc vào **Hướng dẫn** (menu bên trái
 | Nói thành chữ | Dịch vụ nhận dạng giọng nói của trình duyệt (Chrome dùng của Google) | Giọng nói khi bấm micro |
 | Tra từ điển | vdict.com, Naver (dict.naver.com), tudien.net | Từ cần tra |
 | AI viết truyện (Đọc hiểu) | Claude API của Anthropic, gọi từ server | Các từ được chọn (từ, loại từ, nghĩa ngắn), trình độ, thể loại, chủ đề – không gửi email hay dữ liệu khác |
+| Kiểm tra bằng AI (Đặt câu, Hình ảnh) | Claude API của Anthropic, gọi từ server | Câu bạn viết, từ đang học và nghĩa của nó |
 | Dịch câu (Dán văn bản của bạn) | Google Dịch (dự phòng MyMemory) | Các câu khi bấm Hiện dịch nghĩa |
 
 Các tính năng này cần có mạng. Nói thành chữ chạy tốt nhất trên Chrome và Edge; một số trình duyệt (ví dụ Firefox) không hỗ trợ. LanguageTool trả thông báo bằng tiếng Anh; ứng dụng dịch sang tiếng Việt theo loại lỗi (khoảng 30 nhóm lỗi thường gặp, các lỗi khác có giải thích chung theo nhóm).
@@ -199,7 +202,7 @@ Trong ứng dụng có thêm các kiểm tra sau:
 - Mã kết nối (Client ID) chỉ được gửi qua `/api/session` cho người đã qua (a) và (b); không có trong mã nguồn ứng dụng, không lưu trên máy người dùng.
 - Chỉ kết nối được Google Drive của chính tài khoản đã đăng nhập.
 
-Worker còn có `/api/ai/status`, `/api/ai/story` cho **AI viết truyện** (chỉ người đã đăng nhập; khoá AI nằm trên server, trình duyệt không thấy; số lượt dùng lưu trong bảng `ai_usage` của D1).
+Worker còn có `/api/ai/status`, `/api/ai/story`, `/api/ai/grammar` cho **AI viết truyện** và **Kiểm tra bằng AI** (chỉ người đã đăng nhập; khoá AI nằm trên server, trình duyệt không thấy; số lượt dùng lưu trong bảng `ai_usage` của D1).
 
 Worker còn chuyển tiếp `/vdict/…`, `/dict/naver`, `/dict/tudien` tới vdict.com, Naver và tudien.net cho nút **Tra từ điển** (chỉ cho người đã đăng nhập). Kết quả tra được giữ 1 ngày trong bộ nhớ đệm của Cloudflare.
 
@@ -210,9 +213,9 @@ Worker còn chuyển tiếp `/vdict/…`, `/dict/naver`, `/dict/tudien` tới vd
 | `GOOGLE_CLIENT_ID` | có | Mã kết nối mặc định: Client ID của chủ ứng dụng (`xxxx.apps.googleusercontent.com`). Quản trị viên có thể thay bằng mã khác tại `/admin`. |
 | `ADMIN_EMAILS` | có | Email quản trị, cách nhau bằng dấu phẩy. Luôn được phép dùng và vào `/admin`. |
 | `CONTACT_EMAIL`, `CONTACT_ZALO` | nên có | Thông tin liên hệ hiện cho người chưa đăng ký. Bỏ trống thì trang ghi "liên hệ quản trị viên". |
-| `ANTHROPIC_API_KEY` | để bật AI | Khoá Claude API (tạo tại console.anthropic.com → API Keys). **Khai báo kiểu Secret** (nút *Add → Secret*), không phải biến thường. Không có thì nút "AI viết truyện" hiện "Quản trị viên chưa bật AI". Mỗi lần AI viết tốn phí theo số token (vài trăm đồng/lần với mô hình mặc định). |
+| `ANTHROPIC_API_KEY` | để bật AI | Khoá Claude API (tạo tại console.anthropic.com → API Keys). **Khai báo kiểu Secret** (nút *Add → Secret*), không phải biến thường. Không có thì "AI viết truyện" và "Kiểm tra bằng AI" báo "Quản trị viên chưa bật AI". Tính phí theo số token: với mô hình mặc định khoảng 900–1.700 đ mỗi lần viết truyện, khoảng 500–1.000 đ mỗi lần kiểm tra câu (Sonnet rẻ bằng nửa, Haiku rẻ hơn khoảng 40 lần). |
 | `AI_MODEL` | không | Mô hình Claude dùng để viết, mặc định `claude-opus-5-5`. Có thể đổi, ví dụ `claude-sonnet-5-5` hoặc `claude-haiku-5-5` để rẻ hơn. |
-| `AI_DAILY_LIMIT` | không | Số lượt AI mỗi tài khoản mỗi ngày (mặc định 20; quản trị viên gấp 5; đặt 0 để tắt). |
+| `AI_DAILY_LIMIT` | không | Số lượt AI mỗi tài khoản mỗi ngày, dùng chung cho viết truyện và kiểm tra câu (mặc định 20; quản trị viên gấp 5; đặt 0 để tắt). |
 
 Danh sách người dùng, yêu cầu chờ duyệt và khoá ký phiên đăng nhập được lưu trong cơ sở dữ liệu **Cloudflare D1** tên `vocabnote` (tự tạo ở lần deploy đầu, các bảng tự tạo khi chạy lần đầu). Phiên đăng nhập là cookie `HttpOnly` có hạn 30 ngày. Khoá hoặc xoá một người có hiệu lực trong khoảng 1 phút.
 
@@ -275,7 +278,7 @@ vocab-app/
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        cấu hình phía trình duyệt (không chứa Client ID)
 ├── server/worker.js, server/gate.js cổng kiểm tra người dùng + chuyển tiếp từ điển (Cloudflare Worker)
-├── server/ai.js                     AI viết đoạn văn luyện đọc (Claude API, thư viện @anthropic-ai/sdk)
+├── server/ai.js                     AI viết đoạn văn luyện đọc + kiểm tra câu bằng AI (Claude API, thư viện @anthropic-ai/sdk)
 ├── server/                          xác minh Google ID token, phiên đăng nhập, danh sách người dùng (D1), trang đăng nhập/quản trị
 ├── wrangler.jsonc, package.json     cấu hình Cloudflare (build, file tĩnh, cơ sở dữ liệu D1)
 ├── scripts/build.mjs                bước build

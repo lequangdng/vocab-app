@@ -43,7 +43,7 @@ function visWord() {
 }
 function visReset() {
   if (Vis.listening) Vis.rec?.stop();
-  Object.assign(Vis, { sense: 0, text: '', vi: '', result: null, trans: null });
+  Object.assign(Vis, { sense: 0, text: '', vi: '', result: null, trans: null, ai: null });
 }
 function visStart(ids) { Vis.ids = ids; Vis.idx = 0; visReset(); go('visual'); }
 
@@ -316,7 +316,8 @@ function visPracticeHTML(w, ss) {
     <label class="sent-label" for="vText">Câu của bạn</label>
     <textarea id="vText" rows="3" placeholder="Câu của bạn sẽ hiện ở đây. Có thể sửa trực tiếp." spellcheck="false" autocapitalize="sentences">${esc(Vis.text)}</textarea>
     <div class="sent-actions">
-      <button type="button" class="btn primary" data-v="check">${icon('check', 'sm')}Kiểm tra câu</button>
+      <button type="button" class="btn primary" data-v="check">${icon('check', 'sm')}Kiểm tra ngữ pháp</button>
+      ${agBtnHTML('data-v="ai"')}
       <button type="button" class="btn" data-v="translate">${icon('translate', 'sm')}Dịch nghĩa</button>
       <button type="button" class="btn" data-v="speak">${icon('vol', 'sm')}Đọc to</button>
       <span id="vRecBox">${recControls('vis-say', Vis.text)}</span>
@@ -326,6 +327,7 @@ function visPracticeHTML(w, ss) {
     <p class="tiny muted">Thu âm: bấm <b>Thu âm</b>, đọc câu của bạn, rồi bấm <b>So sánh</b> để nghe giọng chuẩn và giọng bạn liền nhau.</p>
     <div id="vTrans">${visTransHTML()}</div>
     <div id="vResult">${Vis.result ? visResultHTML(w) : ''}</div>
+    <div id="vAI">${aiGrammarHTML(Vis.ai, w)}</div>
   </section>`;
 }
 function visPaneHTML() {
@@ -353,6 +355,7 @@ function visTextChanged() {
   // câu đã đổi → kết quả cũ không còn đúng; nút So sánh dùng câu mới
   const rb = $('#vRecBox [data-rec-wrap]'); if (rb) rb.dataset.text = Vis.text.trim();
   if (Vis.result) { Vis.result = null; $('#vResult').innerHTML = ''; }
+  if (Vis.ai && !Vis.ai.loading && !agKeep) { Vis.ai = null; $('#vAI').innerHTML = ''; }
   if (Vis.trans && Vis.trans.en !== Vis.text.trim()) { Vis.trans = null; Vis.vi = ''; $('#vTrans').innerHTML = ''; }
 }
 
@@ -479,6 +482,7 @@ function visResultHTML(w) {
   }
   const allOk = R.local.every(c => c.ok) && !R.loading && !R.ltErr && !lt.length;
   return `<div class="sent-res ${allOk ? 'good' : ''}">
+    <div class="ag-head"><span class="ag-part">Phần 1</span><span class="small muted">Kiểm tra ngữ pháp thông thường</span></div>
     <div class="sr-head"><h3>${allOk ? '🎉 Câu rất tốt!' : 'Kết quả kiểm tra'}</h3>${speakBtn(R.text, '', 'Đọc to câu')}</div>
     <div class="sr-text">${marked}</div>
     <ul class="checks">${R.local.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✔' : '✘'} ${esc(c.t)}</li>`).join('')}</ul>
@@ -496,6 +500,7 @@ function visResultHTML(w) {
     <h4>Cách dùng “${esc(w.word)}” trong câu</h4>
     <div class="sr-ana-open">${esc(R.analysis).replace(/\n/g, '<br>')}</div>
     <p class="tiny muted">Kiểm tra ngữ pháp bởi LanguageTool; lời giải thích được dịch sang tiếng Việt theo loại lỗi. Công cụ tự động có thể bỏ sót lỗi hoặc báo nhầm, hãy dùng như gợi ý.</p>
+    ${!R.loading && !Vis.ai ? `<div class="ag-cta"><span class="small">Muốn phân tích sâu hơn (cách dùng từ, cấu trúc câu, độ tự nhiên, câu hay hơn)?</span>${agBtnHTML('data-v="ai"')}</div>` : ''}
   </div>`;
 }
 function visSave() {
@@ -515,7 +520,7 @@ function visAction(a, el) {
     case 'prev': case 'next':
       Vis.idx = Math.max(0, Math.min(Vis.ids.length - 1, Vis.idx + (a === 'next' ? 1 : -1))); visReset(); renderVisual(); window.scrollTo({ top: 0 }); break;
     case 'sense':
-      if (+el.dataset.i !== Vis.sense) { Vis.text = $('#vText')?.value ?? Vis.text; Vis.sense = +el.dataset.i; Vis.result = null; renderVisual(); }
+      if (+el.dataset.i !== Vis.sense) { Vis.text = $('#vText')?.value ?? Vis.text; Vis.sense = +el.dataset.i; Vis.result = null; Vis.ai = null; renderVisual(); }
       $('#visPractice')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
     case 'pick': visOpenPicker(+el.dataset.i); break;
     case 'del': {
@@ -534,6 +539,8 @@ function visAction(a, el) {
     case 'pk-remove': { const P = Vis.pick; if (!P || !w) return; visSetPic(w, P.i, null); $('#visPickDlg')?.close(); toast('Đã bỏ hình'); renderVisual(); break; }
     case 'mode': if (Vis.listening) Vis.rec?.stop(); Vis.text = $('#vText')?.value ?? Vis.text; Vis.mode = el.dataset.m; renderVisual(); $('#visPractice')?.scrollIntoView({ block: 'start' }); break;
     case 'check': visCheck(); break;
+    case 'ai': { const w = visWord(); if (!w) return; const text = ($('#vText')?.value || '').trim(); Vis.text = text; const sn = visSenses(w)[Vis.sense];
+      aiGrammarRun(Vis, { w, text, meaning: sn || '', task: 'Describe a picture that illustrates the target word, in one or two English sentences.', box: 'vAI', to: 'v' }); break; }
     case 'translate': visTranslate(); break;
     case 'speak': { const t = ($('#vText')?.value || '').trim(); if (t) TTS.speak(t); else toast('Chưa có câu để đọc'); break; }
     case 'save': visSave(); break;

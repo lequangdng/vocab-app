@@ -1193,3 +1193,24 @@ dialog.mopt-dlg{width:min(520px,calc(100% - 32px))}
 .vp-google.back [data-v="pk-paste"]{animation:pulse 1.4s ease-in-out 3}
 .vg-or{display:flex;align-items:center;gap:10px;margin-top:4px}
 .vg-or::before,.vg-or::after{content:"";flex:1;border-top:1px solid var(--border)}
+/* v1.20 – Kiểm tra ngữ pháp: thông thường + AI */
+.btn.ai-btn{border-color:color-mix(in srgb,var(--primary) 40%,var(--border));color:var(--primary);background:var(--primary-soft)}
+.btn.ai-btn:hover{background:color-mix(in srgb,var(--primary) 16%,var(--surface))}
+.ag-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ag-head h3{margin:0;font-size:16px;display:flex;align-items:center;gap:6px}
+.ag-part{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted);border:1px solid var(--border)}
+.ag-card{padding:16px 18px;margin-top:12px;display:flex;flex-direction:column;gap:12px;border-color:color-mix(in srgb,var(--primary) 30%,var(--border))}
+.ag-card .ag-part{background:var(--primary-soft);color:var(--primary);border-color:transparent}
+.ag-score{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
+.ag-num{display:flex;align-items:baseline;gap:2px;flex:none}
+.ag-num b{font-size:30px;line-height:1}.ag-num span{color:var(--muted);font-weight:600}
+.ag-score.good{background:var(--success-soft)}.ag-score.good b{color:var(--success)}
+.ag-score.mid{background:color-mix(in srgb,var(--warn) 14%,var(--surface))}.ag-score.mid b{color:var(--warn)}
+.ag-score.low{background:var(--danger-soft)}.ag-score.low b{color:var(--danger)}
+.ag-sec h4{margin:0 0 6px;font-size:14px}
+.ag-sec p{margin:0;font-size:14px;line-height:1.6}
+.ag-fixed{display:flex;gap:6px;align-items:flex-start;font-size:16px;font-weight:600;color:var(--success);margin-bottom:8px}
+.ag-wrong{color:var(--danger)}.ag-right{color:var(--success)}
+.ag-better{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px dashed var(--border)}
+.ag-better>div{flex:1;min-width:0}
+.ag-cta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--primary-soft)}

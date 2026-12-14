@@ -122,14 +122,16 @@ function renderSentence() {
       <div class="sent-actions">
         <button type="button" class="btn" data-l="s-speak">${icon('vol', 'sm')}Đọc to</button>
         <button type="button" class="btn primary" data-l="s-check">${icon('check', 'sm')}Kiểm tra ngữ pháp</button>
+        ${agBtnHTML('data-l="s-ai"')}
         <button type="button" class="btn" data-l="s-save">${icon('plus', 'sm')}Lưu làm câu ví dụ</button>
         <button type="button" class="btn ghost" data-l="s-clear">${icon('trash', 'sm')}Xoá</button>
       </div>
     </section>
     <section id="sentResult">${Sent.result ? sentResultHTML(w) : ''}</section>
+    <section id="sentAI">${aiGrammarHTML(Sent.ai, w)}</section>
   </div>`;
-  $('#sWordSel').onchange = e => { Sent.id = e.target.value; Sent.text = ''; Sent.result = null; Sent.hint = false; renderSentence(); };
-  $('#sText').addEventListener('input', e => { Sent.text = e.target.value; if (Sent.result) { Sent.result = null; $('#sentResult').innerHTML = ''; } });
+  $('#sWordSel').onchange = e => { Sent.id = e.target.value; Sent.text = ''; Sent.result = null; Sent.ai = null; Sent.hint = false; renderSentence(); };
+  $('#sText').addEventListener('input', e => { Sent.text = e.target.value; if (Sent.result) { Sent.result = null; $('#sentResult').innerHTML = ''; } if (Sent.ai && !Sent.ai.loading) { Sent.ai = null; $('#sentAI').innerHTML = ''; } });
   if (Sent.mode === 'hand') initHandPad();
   if (Sent.mode === 'type') setTimeout(() => $('#sText')?.focus({ preventScroll: true }), 50);
 }
@@ -153,7 +155,7 @@ function sentPaneHTML() {
     </div>
     <p class="pane-tip small"><span>Giọng nói được trình duyệt chuyển thành chữ (dịch vụ của Google/Apple, cần mạng). Chữ nhận được sẽ hiện trong ô <b>Câu của bạn</b>, bạn có thể sửa lại.</span></p>`;
 }
-function setSentText(t) { Sent.text = t; const ta = $('#sText'); if (ta) ta.value = t; if (Sent.result) { Sent.result = null; $('#sentResult').innerHTML = ''; } }
+function setSentText(t) { Sent.text = t; const ta = $('#sText'); if (ta) ta.value = t; if (Sent.result) { Sent.result = null; $('#sentResult').innerHTML = ''; } if (Sent.ai && !Sent.ai.loading && !agKeep) { Sent.ai = null; $('#sentAI').innerHTML = ''; } }
 function appendSentence(t) { t = String(t || '').trim(); if (!t) return; const cur = ($('#sText')?.value ?? Sent.text).trim(); setSentText(cur ? cur + ' ' + t : capFirst(t)); }
 
 /* ----- Bảng viết tay ----- */
@@ -358,6 +360,7 @@ function sentResultHTML(w) {
   }
   const allOk = R.local.every(c => c.ok) && !R.loading && !R.ltErr && !lt.length;
   return `<div class="card sent-res ${allOk ? 'good' : ''}">
+    <div class="ag-head"><span class="ag-part">Phần 1</span><span class="small muted">Kiểm tra ngữ pháp thông thường</span></div>
     <div class="sr-head"><h3>${allOk ? '🎉 Câu rất tốt!' : 'Kết quả kiểm tra'}</h3>${speakBtn(R.text, '', 'Đọc to câu')}</div>
     <div class="sr-text">${marked}</div>
     <ul class="checks">${R.local.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✔' : '✘'} ${esc(c.t)}</li>`).join('')}</ul>
@@ -374,6 +377,7 @@ function sentResultHTML(w) {
         </div>`).join('')}
     <details class="sr-ana"><summary>Phân tích cách dùng “${esc(w.word)}” trong câu</summary><div>${esc(R.analysis).replace(/\n/g, '<br>')}</div></details>
     <p class="tiny muted">Kiểm tra ngữ pháp bởi LanguageTool; lời giải thích được dịch sang tiếng Việt theo loại lỗi. Công cụ tự động có thể bỏ sót lỗi hoặc báo nhầm, hãy dùng như gợi ý.</p>
+    ${!R.loading && !Sent.ai ? `<div class="ag-cta"><span class="small">Muốn phân tích sâu hơn (cách dùng từ, cấu trúc câu, độ tự nhiên, câu hay hơn)?</span>${agBtnHTML('data-l="s-ai"')}</div>` : ''}
   </div>`;
 }
 function sentSave() {
@@ -760,6 +764,65 @@ function showFreeWordPop(span) {
   placePop(pop, span);
   TTS.speak(raw);
 }
+
+/* =========================================================
+   KIỂM TRA NGỮ PHÁP BẰNG AI (dùng chung: Đặt câu với từ vựng, Học qua hình ảnh & video)
+   ========================================================= */
+let agKeep = false;   // đang thay câu bằng gợi ý của AI → giữ lại bảng phân tích
+const AG_TYPE = { grammar: 'Ngữ pháp', spelling: 'Chính tả', word_choice: 'Chọn từ', collocation: 'Kết hợp từ', punctuation: 'Dấu câu', word_order: 'Trật tự từ', article: 'Mạo từ', tense: 'Thì', agreement: 'Hoà hợp chủ – động', preposition: 'Giới từ', style: 'Văn phong', other: 'Lưu ý' };
+/* st: đối tượng trạng thái (Sent / Vis) – kết quả lưu ở st.ai; box: id khung hiển thị; to: 's' | 'v' (ô nhập câu) */
+async function aiGrammarRun(st, { w, text, meaning, task, box, to, onUse }) {
+  if (!text) { toast('Hãy đặt câu trước đã'); return; }
+  if (!Read.ai) await aiCheck();
+  if (!aiReady()) { toast(Read.ai?.enabled ? 'Bạn đã dùng hết lượt AI hôm nay. Hãy dùng “Kiểm tra ngữ pháp” thông thường.' : 'Kiểm tra bằng AI chưa dùng được: ' + aiNote().replace(/<[^>]+>/g, ''), 'error'); return; }
+  st.ai = { text, loading: true, to };
+  const paint = () => { const el = $('#' + box); if (el) el.innerHTML = aiGrammarHTML(st.ai, w); };
+  paint(); $('#' + box)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  let r, j = {};
+  try {
+    r = await fetch('/api/ai/grammar', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text, word: w.word, pos: w.pos || '', meaning: meaning || shortMeaning(w, 150), task }) });
+    j = await r.json().catch(() => ({}));
+  } catch { j = { message: 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.' }; }
+  if (st.ai?.text !== text) return;
+  if (Number.isFinite(j.left) && Read.ai) Read.ai.left = j.left;
+  st.ai = r?.ok && Number.isFinite(j.score) ? { text, to, data: j } : { text, to, err: j.message || 'AI chưa phân tích được câu này. Hãy thử lại.' };
+  paint();
+  logPractice('sentences');
+}
+function aiGrammarHTML(A, w) {
+  if (!A) return '';
+  const head = `<div class="ag-head"><span class="ag-part">Phần 2</span><h3>${icon('sparkle', 'sm')} Phân tích sâu bằng AI</h3></div>`;
+  if (A.loading) return `<div class="card ag-card">${head}<div class="r-skel"><span></span><span></span><span></span></div><p class="small muted">AI đang phân tích câu của bạn…</p></div>`;
+  if (A.err) return `<div class="card ag-card">${head}<p class="err">${esc(A.err)}</p></div>`;
+  const D = A.data, same = normAns(D.corrected) === normAns(A.text);
+  const tone = D.score >= 8 ? 'good' : D.score >= 5 ? 'mid' : 'low';
+  const useBtn = (txt, label) => `<button type="button" class="btn sm" data-ag="use" data-to="${A.to}" data-txt="${esc(txt)}">${icon('check', 'sm')}${label}</button>`;
+  return `<div class="card ag-card">${head}
+    <div class="ag-score ${tone}"><div class="ag-num"><b>${D.score}</b><span>/10</span></div><div>${esc(D.verdict)}</div></div>
+    <div class="ag-sec"><h4>Câu của bạn</h4><div class="sr-text">${esc(A.text)}</div>${D.translation ? `<div class="small muted">${esc(D.translation)}</div>` : ''}</div>
+    ${same ? '<p class="ok-line">✔ AI không thấy lỗi nào trong câu.</p>' : `<div class="ag-sec"><h4>Câu đã sửa</h4><div class="ag-fixed">${speakBtn(D.corrected)}<span>${esc(D.corrected)}</span></div>${useBtn(D.corrected, 'Dùng câu đã sửa')}</div>`}
+    ${D.errors.length ? `<div class="ag-sec"><h4>Lỗi cần sửa (${D.errors.length})</h4>${D.errors.map(e => `<div class="issue">
+        <div><span class="itag t-${e.type === 'spelling' ? 'misspelling' : e.type === 'style' ? 'style' : 'grammar'}">${esc(AG_TYPE[e.type] || 'Lưu ý')}</span>
+        ${e.wrong ? `<s class="ag-wrong">${esc(e.wrong)}</s>` : ''}${e.fix ? ` → <b class="ag-right">${esc(e.fix)}</b>` : ''}</div>
+        <div class="msg">${esc(e.explain)}</div></div>`).join('')}</div>` : ''}
+    <div class="ag-sec"><h4>${D.word_usage.ok ? '✔' : '✘'} Cách dùng “${esc(w.word)}”</h4><p>${esc(D.word_usage.explain)}</p></div>
+    ${D.structure ? `<div class="ag-sec"><h4>Cấu trúc câu</h4><p>${esc(D.structure)}</p></div>` : ''}
+    ${D.naturalness ? `<div class="ag-sec"><h4>Độ tự nhiên & văn phong</h4><p>${esc(D.naturalness)}</p></div>` : ''}
+    ${D.better.length ? `<div class="ag-sec"><h4>Gợi ý câu hay hơn</h4>${D.better.map((b, i) => `<div class="ag-better">${speakBtn(b.en)}<div><div>${esc(b.en)}</div>${b.vi ? `<div class="small muted">${esc(b.vi)}</div>` : ''}</div>${useBtn(b.en, 'Dùng câu này')}</div>`).join('')}</div>` : ''}
+    <p class="tiny muted">Phân tích bởi AI (Claude) – có thể còn sai sót, hãy dùng như gợi ý. ${Read.ai?.enabled ? `Còn ${Read.ai.left}/${Read.ai.limit} lượt AI hôm nay.` : ''}</p>
+  </div>`;
+}
+const agBtnHTML = attr => `<button type="button" class="btn ai-btn" ${attr}>${icon('sparkle', 'sm')}Kiểm tra bằng AI</button>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-ag="use"]'); if (!b) return;
+  const txt = b.dataset.txt;
+  agKeep = true;
+  try { if (b.dataset.to === 'v') { visSetText(txt); } else { setSentText(txt); } } finally { agKeep = false; }
+  if (b.dataset.to === 'v') $('#vText')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  else $('#sText')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast('Đã thay câu – bấm kiểm tra lại nếu muốn', 'success');
+});
 
 /* =========================================================
    3. TRÒ CHƠI TỪ VỰNG
@@ -1428,7 +1491,7 @@ function helpHTML() {
         <tr><td class="t3">🤩 Dễ</td><td>Nhớ ngay, rất chắc chắn</td><td>Lâu sau mới hỏi lại</td></tr></tbody></table>
       <p><b>Trắc nghiệm</b> (chọn nghĩa đúng), <b>Gõ từ</b> (nhìn nghĩa, gõ lại từ), <b>Nghe &amp; chép</b> (nghe rồi gõ) thì ứng dụng tự chấm. <b>Luyện viết tay</b>: viết từ bằng ngón tay hoặc bút, có chữ mẫu mờ để tô theo, bật <b>Toàn màn hình</b> để có bảng viết lớn.</p></details>
     <details><summary>Luyện dùng từ trong câu: đặt câu, đọc hiểu, hình ảnh &amp; video</summary>
-      <ul><li><b>Đặt câu với từ vựng</b>: đặt một câu có từ đang học bằng cách <b>gõ</b>, <b>viết tay</b> hoặc <b>nói</b>. Bấm <b>Kiểm tra ngữ pháp</b> để xem lỗi và gợi ý sửa (chạm vào gợi ý để sửa ngay), <b>Đọc to</b> để nghe lại, <b>Lưu làm câu ví dụ</b> để giữ câu hay.</li>
+      <ul><li><b>Đặt câu với từ vựng</b>: đặt một câu có từ đang học bằng cách <b>gõ</b>, <b>viết tay</b> hoặc <b>nói</b>. Bấm <b>Kiểm tra ngữ pháp</b> (thông thường) để xem lỗi và gợi ý sửa (chạm vào gợi ý để sửa ngay), hoặc <b>Kiểm tra bằng AI</b> để được phân tích sâu: điểm, câu đã sửa, giải thích từng lỗi, cách dùng từ, cấu trúc câu, độ tự nhiên và câu hay hơn (dùng 1 lượt AI); <b>Đọc to</b> để nghe lại, <b>Lưu làm câu ví dụ</b> để giữ câu hay.</li>
         <li><b>Ứng dụng đọc hiểu</b>: chọn một trong 2 cách tạo đoạn văn từ các từ đang học: <b>Ghép câu ví dụ</b> (nối câu ví dụ có sẵn) hoặc <b>AI viết truyện</b> (câu chuyện mạch lạc theo trình độ, thể loại, chủ đề bạn chọn, kèm dịch nghĩa và câu hỏi đọc hiểu). Chạm vào từ bất kỳ để xem nghĩa, nghe câu hoặc thêm từ mới vào sổ. Nghe đọc cả đoạn, xem dịch, làm bài điền từ. Thẻ <b>Dán văn bản của bạn</b>: dán bài báo bất kỳ để tô các từ có trong sổ, dịch từng câu và luyện đọc.</li>
         <li><b>Học qua hình ảnh, video</b>: mỗi nghĩa của từ gắn một hình (mở <b>Google Hình ảnh</b> tìm theo nghĩa tiếng Việt rồi bấm <b>Dán hình</b>; hoặc tìm trong kho ảnh miễn phí, dán link, tải ảnh, chụp ảnh; nút thùng rác để xoá hình). Nhìn hình đặt câu, dịch nghĩa, thu âm, kiểm tra ngữ pháp. Nút <b>YouGlish</b> và <b>YouTube</b> mở video người bản xứ dùng từ đó.</li></ul></details>
     <details><summary>Trò chơi từ vựng (8 trò)</summary>
@@ -1468,7 +1531,7 @@ function helpHTML() {
     <details><summary>Ứng dụng có mất phí không?</summary><p>Không. Các dịch vụ ứng dụng dùng (Google Drive, từ điển, kho ảnh, kiểm tra ngữ pháp) đều miễn phí.</p></details>
     <details><summary>Vì sao viết tay, giọng nói, kiểm tra ngữ pháp, tìm hình cần mạng?</summary>
       <p>Các tính năng này dùng dịch vụ trực tuyến (nhận dạng chữ viết tay của Google, nhận dạng giọng nói của trình duyệt, LanguageTool, kho ảnh Openverse/Wikimedia). Nội dung bạn viết/nói được gửi tới dịch vụ đó để xử lý.</p></details>
-    <details><summary>Kiểm tra ngữ pháp có chính xác tuyệt đối không?</summary><p>Không. Đây là công cụ tự động, có thể bỏ sót hoặc báo nhầm. Hãy xem như gợi ý tham khảo.</p></details>
+    <details><summary>Kiểm tra ngữ pháp có chính xác tuyệt đối không?</summary><p>Không. Cả kiểm tra thông thường (LanguageTool) lẫn Kiểm tra bằng AI đều là công cụ tự động, có thể bỏ sót hoặc báo nhầm; AI thường giải thích kỹ và chính xác hơn. Hãy xem như gợi ý tham khảo.</p></details>
     <details><summary>Không nghe thấy giọng đọc?</summary><p>Kiểm tra âm lượng và chế độ im lặng của máy. Có thể chọn giọng khác trong <b>Cài đặt → Phát âm</b>.</p></details>
     <details><summary>Màn hình báo “Access blocked” hoặc không kết nối được?</summary><p>Tài khoản Google của bạn có thể chưa được cấp quyền dùng ứng dụng. Hãy liên hệ người tạo ứng dụng ở cuối trang này.</p></details>
   </section>
@@ -1499,10 +1562,11 @@ function learnAction(a, el) {
   switch (a) {
     // Đặt câu
     case 's-mode': if (Sent.listening) Sent.rec?.stop(); Sent.text = $('#sText')?.value ?? Sent.text; Sent.mode = el.dataset.m; renderSentence(); break;
-    case 's-next': { const pool = sentPool().filter(w => w.id !== Sent.id); if (pool.length) { Sent.id = shuffle(pool)[0].id; Sent.text = ''; Sent.result = null; Sent.hint = false; renderSentence(); } break; }
+    case 's-next': { const pool = sentPool().filter(w => w.id !== Sent.id); if (pool.length) { Sent.id = shuffle(pool)[0].id; Sent.text = ''; Sent.result = null; Sent.ai = null; Sent.hint = false; renderSentence(); } break; }
     case 's-hint': Sent.hint = !Sent.hint; Sent.text = $('#sText')?.value ?? Sent.text; renderSentence(); break;
     case 's-speak': { const t = ($('#sText')?.value || '').trim(); if (t) TTS.speak(t); else toast('Chưa có câu để đọc'); break; }
     case 's-check': sentCheck(); break;
+    case 's-ai': { const w = sentWord(); if (!w) return; const text = ($('#sText')?.value || '').trim(); Sent.text = text; aiGrammarRun(Sent, { w, text, task: 'Write an English sentence using the target word.', box: 'sentAI', to: 's' }); break; }
     case 's-save': sentSave(); break;
     case 's-clear': setSentText(''); Sent.pad?.clear(); $('#hwCands') && ($('#hwCands').innerHTML = ''); break;
     case 's-fix': {
