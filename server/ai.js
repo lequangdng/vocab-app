@@ -3,6 +3,7 @@
 //   GET  /api/ai/status → { enabled, left, limit }
 //   POST /api/ai/story  → { title, title_vi, sentences:[{en,vi}], used:[{word,form}], questions:[{q,options,answer,explain}] }
 //   (Tra từ điển bằng AI: server/dict.js, dùng chung cài đặt & nhật ký chi phí ở đây, kind 'dict')
+//   POST /api/ai/shadow, /api/ai/shadow-check → Luyện nói nhại (Shadowing): soạn bài theo cấp độ, nhận xét bài nói
 //   POST /api/ai/grammar → phân tích sâu một câu người học đặt (Đặt câu với từ vựng, Học qua hình ảnh): lỗi, câu sửa, cách dùng từ, cấu trúc, câu hay hơn
 // Quản trị viên cài đặt tại /admin (lưu trong D1): mô hình Claude, ai được dùng AI (người được chọn / tất cả / tắt),
 // số lượt mỗi ngày (chung và riêng từng người). Bảng D1: ai_usage (đếm lượt theo ngày), ai_users (quyền & hạn mức riêng),
@@ -305,4 +306,132 @@ export async function aiAdminUpdate({ env, db, d1, body, by, valid }) {
     return { status: 200, body: { ok: true, message: msg, ai: await aiAdminData({ env, db, d1 }) } };
   }
   return { status: 400, body: { message: 'Thao tác không hợp lệ' } };
+}
+
+/* ---------- Luyện nói nhại (Shadowing) ----------
+   POST /api/ai/shadow       → bài nói theo cấp độ: { title, title_vi, level, focus[], sentences:[{en, vi, chunks, stress[], tip, speaker}] }
+   POST /api/ai/shadow-check → nhận xét bài nhại dựa trên chữ máy nhận dạng được + số đo tốc độ, ngừng nghỉ
+   (Claude không nghe âm thanh: trình duyệt chuyển giọng nói thành chữ rồi gửi chữ và số đo lên.) */
+const SH_LEVELS = {
+  A2: 'A2 (elementary): 5–9 words per sentence, present/past simple, very common words, short chunks',
+  B1: 'B1 (intermediate): 7–12 words per sentence, everyday phrasal verbs, a few linking words',
+  B2: 'B2 (upper-intermediate): 9–16 words per sentence, natural idioms, contractions and connected speech',
+  C1: 'C1 (advanced): 11–20 words per sentence, rich natural spoken English, varied intonation'
+};
+const SH_GENRES = { daily: 'an everyday monologue (talking about one\'s day, plans, habits)', dialogue: 'a natural dialogue between two speakers A and B, alternating turns', story: 'a short story told aloud in the first person', speech: 'a short talk or presentation to an audience', news: 'a short spoken news report', interview: 'answers in a job interview or IELTS Speaking test, spoken naturally' };
+const SH_LENGTHS = { short: [5, 6], medium: [8, 10], long: [12, 14] };
+const SH_SYSTEM = `You write shadowing scripts for Vietnamese learners of English. Shadowing = the learner listens to a sentence read by a text-to-speech voice and repeats it almost at the same time, copying pronunciation, stress, linking, rhythm and intonation.
+Write natural SPOKEN English (contractions, everyday expressions), one coherent text, friendly for all ages. Each sentence must be easy to say in one or two breaths at the level. No lists, headings, emojis, numbers written as digits, abbreviations or symbols (write words in full so text-to-speech reads them correctly).
+For each sentence give:
+- en: the sentence.
+- vi: natural Vietnamese translation.
+- chunks: the same sentence with " | " between thought groups (where a speaker naturally pauses or breathes). Keep every word and its order exactly.
+- stress: the 1–4 words that carry the main sentence stress, written exactly as in the sentence.
+- tip: one short, concrete Vietnamese pronunciation tip for THIS sentence (linking like "pick_it_up", weak forms like "to /tə/", final consonants and -s/-ed endings that Vietnamese speakers often drop, word stress, intonation rise/fall). Make each tip different.
+- speaker: "A" or "B" for dialogues, otherwise "".
+focus: 2–4 Vietnamese bullet phrases naming the pronunciation points this script trains.`;
+const SH_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' }, title_vi: { type: 'string' },
+    focus: { type: 'array', items: { type: 'string' } },
+    sentences: { type: 'array', items: { type: 'object', properties: {
+      en: { type: 'string' }, vi: { type: 'string' }, chunks: { type: 'string' }, stress: { type: 'array', items: { type: 'string' } }, tip: { type: 'string' }, speaker: { type: 'string', enum: ['', 'A', 'B'] }
+    }, required: ['en', 'vi', 'chunks', 'stress', 'tip', 'speaker'], additionalProperties: false } }
+  },
+  required: ['title', 'title_vi', 'focus', 'sentences'],
+  additionalProperties: false
+};
+export function parseShadowReq(b) {
+  const words = (Array.isArray(b?.words) ? b.words : []).slice(0, 8)
+    .map(w => ({ word: clip(w?.word, 60), pos: clip(w?.pos, 20), meaning: clip(w?.meaning, 120) })).filter(w => /[a-z]/i.test(w.word));
+  return {
+    level: SH_LEVELS[b?.level] ? b.level : 'B1', genre: SH_GENRES[b?.genre] ? b.genre : 'daily', length: SH_LENGTHS[b?.length] ? b.length : 'short',
+    topic: clip(b?.topic, 100), accent: b?.accent === 'en-GB' ? 'British' : 'American', words
+  };
+}
+const normWords = t => String(t).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').trim().split(/\s+/).join(' ');
+export function cleanShadow(o) {
+  const sentences = (Array.isArray(o?.sentences) ? o.sentences : []).map(s => {
+    const en = clip(s?.en, 300);
+    let chunks = clip(s?.chunks, 400);
+    if (normWords(chunks.replace(/\|/g, ' ')) !== normWords(en)) chunks = '';   // cụm phải khớp đúng câu
+    const stress = (Array.isArray(s?.stress) ? s.stress : []).map(w => clip(w, 40)).filter(w => w && new RegExp(`\\b${w.replace(/[^\w' -]/g, '')}\\b`, 'i').test(en)).slice(0, 4);
+    return { en, vi: clip(s?.vi, 500), chunks, stress, tip: clip(s?.tip, 300), speaker: ['A', 'B'].includes(s?.speaker) ? s.speaker : '' };
+  }).filter(s => /[a-z]{2}/i.test(s.en)).slice(0, 16);
+  return { title: clip(o?.title, 120) || 'Shadowing', title_vi: clip(o?.title_vi, 160), focus: (Array.isArray(o?.focus) ? o.focus : []).map(x => clip(x, 120)).filter(Boolean).slice(0, 4), sentences };
+}
+export async function aiShadow({ d1, email, cfg, body, baseURL }) {
+  if (denyReason(cfg)) return denied(denyReason(cfg));
+  const R = parseShadowReq(body);
+  const day = today();
+  if (await usage(d1, email, day) >= cfg.limit) return { status: 429, body: { error: 'limit', message: `Bạn đã dùng hết ${cfg.limit} lượt AI hôm nay. Hãy dùng chế độ Thông thường hoặc quay lại vào ngày mai.` } };
+  const [lo, hi] = SH_LENGTHS[R.length];
+  const list = R.words.map(w => `- ${w.word}${w.pos ? ` (${w.pos})` : ''}${w.meaning ? ` — nghĩa: ${w.meaning}` : ''}`).join('\n');
+  const prompt = `Level: ${SH_LEVELS[R.level]}\nText type: ${SH_GENRES[R.genre]}\nNumber of sentences: ${lo}–${hi}\nAccent of the voice: ${R.accent} English (use ${R.accent} spelling and vocabulary)\n${R.topic ? `Topic requested by the learner: ${R.topic}\n` : ''}${list ? `Naturally use these vocabulary words the learner is studying (in the given meaning):\n${list}\n` : ''}`;
+  const out = await askClaude({ cfg, kind: 'shadow', baseURL, system: SH_SYSTEM, schema: SH_SCHEMA, prompt, effort: 'low', cut: 'Bài luyện bị cắt ngang. Hãy chọn độ dài ngắn hơn rồi thử lại.', refusal: 'AI từ chối viết nội dung này. Hãy đổi chủ đề.' });
+  if (out.error) return out.error;
+  const sh = cleanShadow(out.data);
+  if (sh.sentences.length < 2) return { status: 502, body: { error: 'empty', message: 'AI chưa viết được bài luyện. Hãy thử lại.' } };
+  await bump(d1, email, day);
+  const left = Math.max(0, cfg.limit - await usage(d1, email, day));
+  return { status: 200, body: { ...sh, level: R.level, genre: R.genre, model: out.msg.model, left, limit: cfg.limit } };
+}
+
+const SC_SYSTEM = `You are an English pronunciation coach for Vietnamese learners doing shadowing practice.
+You cannot hear audio. You receive: the target sentence, what a speech recognizer transcribed from the learner's voice (plus alternatives), the target words the recognizer missed or heard differently, and timing measurements (learner speed vs the model voice, long pauses, delay behind the model in simultaneous shadowing).
+Infer the most likely pronunciation problems from the mismatches, using what you know about typical Vietnamese-speaker errors (dropped or unreleased final consonants, missing -s/-ed endings, /θ/ /ð/ → t/d/z, /ʃ/ vs /s/, /v/ vs /b/ or /j/, long vs short vowels, word stress, flat intonation, no linking, adding extra syllables). Do not invent problems that the evidence does not suggest; say when a mismatch might just be a recognizer error.
+Write everything in clear, encouraging Vietnamese (keep English words and IPA as they are).
+- score: 0–10 overall for this attempt.
+- verdict: one or two sentences summarising.
+- sounds: up to 5 words to fix: word, heard_as (what the recognizer heard, or ""), issue (what probably went wrong, with IPA), tip (how to place the mouth/tongue or practise it).
+- rhythm: advice on sentence stress, thought groups, linking and intonation for this exact sentence (mention which words to stress and where to link).
+- fluency: comment on speed, pauses and keeping up with the model, using the numbers.
+- drill: one short practice exercise (e.g. a minimal pair or a back-chaining sequence for a phrase in this sentence).`;
+const SC_SCHEMA = {
+  type: 'object',
+  properties: {
+    score: { type: 'integer' }, verdict: { type: 'string' },
+    sounds: { type: 'array', items: { type: 'object', properties: { word: { type: 'string' }, heard_as: { type: 'string' }, issue: { type: 'string' }, tip: { type: 'string' } }, required: ['word', 'heard_as', 'issue', 'tip'], additionalProperties: false } },
+    rhythm: { type: 'string' }, fluency: { type: 'string' }, drill: { type: 'string' }
+  },
+  required: ['score', 'verdict', 'sounds', 'rhythm', 'fluency', 'drill'],
+  additionalProperties: false
+};
+const num = (x, lo, hi) => Number.isFinite(+x) ? Math.max(lo, Math.min(hi, Math.round(+x))) : null;
+export function parseShadowCheckReq(b) {
+  const st = b?.stats || {};
+  return {
+    target: clip(b?.target, 400), heard: clip(b?.heard, 500), alts: (Array.isArray(b?.alts) ? b.alts : []).map(x => clip(x, 500)).filter(Boolean).slice(0, 2),
+    missed: (Array.isArray(b?.missed) ? b.missed : []).map(x => clip(x, 80)).filter(Boolean).slice(0, 30),
+    level: SH_LEVELS[b?.level] ? b.level : 'B1', accent: b?.accent === 'en-GB' ? 'British' : 'American', mode: b?.mode === 'repeat' ? 'repeat' : 'shadow',
+    stats: { acc: num(st.acc, 0, 100), wpm: num(st.wpm, 0, 400), modelWpm: num(st.modelWpm, 0, 400), pauses: num(st.pauses, 0, 50), lagMs: num(st.lagMs, 0, 20000), rate: Number.isFinite(+st.rate) ? Math.max(0.3, Math.min(2, +st.rate)) : 1, words: num(st.words, 0, 200) }
+  };
+}
+export function cleanShadowCheck(o) {
+  return {
+    score: num(o?.score, 0, 10) ?? 0, verdict: clip(o?.verdict, 400),
+    sounds: (Array.isArray(o?.sounds) ? o.sounds : []).map(x => ({ word: clip(x?.word, 60), heard_as: clip(x?.heard_as, 80), issue: clip(x?.issue, 400), tip: clip(x?.tip, 400) })).filter(x => x.word && x.issue).slice(0, 5),
+    rhythm: clip(o?.rhythm, 900), fluency: clip(o?.fluency, 600), drill: clip(o?.drill, 600)
+  };
+}
+export async function aiShadowCheck({ d1, email, cfg, body, baseURL }) {
+  if (denyReason(cfg)) return denied(denyReason(cfg));
+  const R = parseShadowCheckReq(body);
+  if (!/[a-z]{2}/i.test(R.target) || !/[a-z]/i.test(R.heard)) return { status: 400, body: { error: 'empty', message: 'Chưa có lời nói để nhận xét. Hãy nói lại rõ hơn.' } };
+  const day = today();
+  if (await usage(d1, email, day) >= cfg.limit) return { status: 429, body: { error: 'limit', message: `Bạn đã dùng hết ${cfg.limit} lượt AI hôm nay. Hãy quay lại vào ngày mai.` } };
+  const S = R.stats;
+  const prompt = `Learner level: ${R.level}. Model voice: ${R.accent} English text-to-speech at ${S.rate}× speed.
+Practice mode: ${R.mode === 'shadow' ? 'simultaneous shadowing (speaking along with the model)' : 'listen first, then repeat'}.
+Target sentence: <<<${R.target}>>>
+Recognizer heard: <<<${R.heard}>>>${R.alts.length ? `\nAlternatives: ${R.alts.map(a => `<<<${a}>>>`).join(' ')}` : ''}
+Words not matched (target → heard): ${R.missed.length ? R.missed.join('; ') : 'none'}
+Measurements: word accuracy ${S.acc ?? '?'}%, learner ${S.wpm ?? '?'} words/min vs model ${S.modelWpm ?? '?'} words/min, long pauses (≥0.7 s): ${S.pauses ?? '?'}${S.lagMs != null ? `, started ${S.lagMs} ms after the model` : ''}, sentence has ${S.words ?? '?'} words.`;
+  const out = await askClaude({ cfg, kind: 'shadow_check', baseURL, system: SC_SYSTEM, schema: SC_SCHEMA, prompt, effort: 'low', cut: 'Nhận xét bị cắt ngang. Hãy thử lại.', refusal: 'AI từ chối nhận xét nội dung này.' });
+  if (out.error) return out.error;
+  const c = cleanShadowCheck(out.data);
+  await bump(d1, email, day);
+  const left = Math.max(0, cfg.limit - await usage(d1, email, day));
+  return { status: 200, body: { ...c, model: out.msg.model, left, limit: cfg.limit } };
 }

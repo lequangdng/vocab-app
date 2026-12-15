@@ -9,7 +9,7 @@ import { verifyGoogleIdToken } from './jwt.js';
 import { COOKIE, getCookie, readSession, signSession, setCookieHeader, clearCookieHeader } from './session.js';
 import { normEmail, validEmail } from './db-d1.js';
 import { loginPage, setupPage, adminPage } from './pages.js';
-import { aiConfig, aiStatus, aiStory, aiGrammar, aiAdminData, aiAdminUpdate } from './ai.js';
+import { aiConfig, aiStatus, aiStory, aiGrammar, aiShadow, aiShadowCheck, aiAdminData, aiAdminUpdate } from './ai.js';
 import { dictGet, dictAi } from './dict.js';
 
 // Các file công khai (trang đăng nhập cần biểu tượng; trình duyệt tự tải manifest để cài app)
@@ -132,7 +132,7 @@ export async function handle(req, { env, db, d1, next, ctx }) {
     try {
       const ai = await aiConfig({ env, db, d1, email: S.email, isAdmin: a === 'admin' });
       if (p === '/api/ai/status' && req.method === 'GET') return json(await aiStatus({ d1, email: S.email, cfg: ai }));
-      const fn = { '/api/ai/story': aiStory, '/api/ai/grammar': aiGrammar }[p];
+      const fn = { '/api/ai/story': aiStory, '/api/ai/grammar': aiGrammar, '/api/ai/shadow': aiShadow, '/api/ai/shadow-check': aiShadowCheck }[p];
       if (fn && req.method === 'POST') {
         if (!sameOrigin(req, url)) return json({ error: 'bad_request', message: 'Yêu cầu không hợp lệ' }, 400);
         let body = {};

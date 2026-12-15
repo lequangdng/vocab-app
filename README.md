@@ -133,6 +133,16 @@ Sau đó có thể:
   - **Phần 2 – Kiểm tra bằng AI** (phân tích sâu, dùng 1 lượt AI): điểm 0–10 kèm nhận xét, câu đã sửa (bấm **Dùng câu đã sửa**), từng lỗi với loại lỗi (thì, mạo từ, giới từ, hoà hợp chủ–động, kết hợp từ, trật tự từ…) và lời giải thích, đánh giá **cách dùng từ đang học** đúng nghĩa chưa, **phân tích cấu trúc câu**, **độ tự nhiên & văn phong**, 2 **câu hay hơn** kèm dịch nghĩa (bấm để dùng), bản dịch câu của bạn. Ở Học qua hình ảnh, AI kiểm tra theo đúng nghĩa đang luyện.
 - **Lưu làm câu ví dụ** cho từ đó.
 
+## Luyện nói nhại – Shadowing (Học → Luyện dùng từ trong câu, v1.24)
+Kỹ thuật shadowing: nghe câu mẫu và nói đuổi theo gần như cùng lúc, bắt chước phát âm, trọng âm, nối âm, ngữ điệu, tốc độ.
+- **Hai mức**
+  - **Thông thường** (miễn phí): câu ví dụ của các từ trong nhóm “Học từ nào?” (nút ⚙ trên thẻ), hoặc văn bản bạn dán vào (tự tách câu; câu quá dài tách theo dấu phẩy).
+  - **AI theo cấp độ** (1 lượt AI/bài): chọn cấp độ A2 / B1 / B2 / C1, dạng bài (đời sống, hội thoại 2 người, kể chuyện, thuyết trình, bản tin, phỏng vấn/IELTS Speaking), độ dài, chủ đề, số từ trong sổ cần dùng. AI viết văn nói tự nhiên theo cấp độ (độ dài câu, từ vựng, cấu trúc), kèm dịch nghĩa, **dấu / ngắt cụm**, **từ nhấn trọng âm**, **mẹo phát âm từng câu** và trọng tâm phát âm của bài. Tốc độ đọc tự đặt theo cấp độ (A2 0,75× … C1 1,05×).
+- **4 bước luyện**: Nghe hiểu (có dịch) → Nghe + nhìn chữ (chữ chạy theo giọng đọc) → Nhại theo chữ → Nhại không nhìn chữ (chữ bị ẩn).
+- **Giọng đọc**: dùng giọng đọc có sẵn trong trình duyệt, ưu tiên giọng tự nhiên (đánh dấu ★: Microsoft … Online (Natural) trên Edge, giọng Google trên Chrome, giọng Enhanced/Premium trên iPhone/Mac). Đổi giọng, tốc độ 0,5–1,3×, số lần nghe mẫu; hội thoại dùng 2 giọng khác nhau.
+- **Chấm tự động** (Chrome/Edge, cần mạng): *Nhại cùng lúc* (giọng mẫu và micro chạy cùng lúc, nên đeo tai nghe) hoặc *Nghe rồi nhắc lại*. Trình duyệt chuyển giọng nói thành chữ, so từng từ với câu mẫu (hiểu viết tắt, số; thiếu đuôi -s/-ed tính là gần đúng); đo mức âm thanh để tính tốc độ (từ/phút so với giọng mẫu) và số lần ngừng lâu. Điểm = 60% từ đúng + 25% tốc độ + 15% trôi chảy. Từ được tô xanh / cam / đỏ; nghe lại giọng mình, so sánh “mẫu → bạn”; kết quả cả bài và các câu nên luyện lại.
+- **Nhận xét bằng AI** (1 lượt): gửi câu mẫu, chữ máy nghe được và các số đo lên `/api/ai/shadow-check`; AI chỉ ra âm cần sửa (lỗi hay gặp của người Việt: âm cuối, -s/-ed, /θ/ /ð/…), trọng âm – nối âm – ngữ điệu, tốc độ và một bài tập nhỏ. AI **không nghe bản ghi âm** (bản ghi chỉ ở trên máy bạn), nên nhận xét là gợi ý dựa trên kết quả nhận dạng.
+
 ## Ứng dụng đọc hiểu (Học → Luyện dùng từ trong câu)
 Có 2 thẻ: **Đoạn văn từ sổ từ vựng** và **Dán văn bản của bạn**.
 
@@ -215,7 +225,7 @@ Trong ứng dụng có thêm các kiểm tra sau:
 - Mã kết nối (Client ID) chỉ được gửi qua `/api/session` cho người đã qua (a) và (b); không có trong mã nguồn ứng dụng, không lưu trên máy người dùng.
 - Chỉ kết nối được Google Drive của chính tài khoản đã đăng nhập.
 
-Worker còn có `/api/ai/status`, `/api/ai/story`, `/api/ai/grammar` cho **AI viết truyện** và **Kiểm tra bằng AI** (chỉ người đã đăng nhập; khoá AI nằm trên server, trình duyệt không thấy; số lượt dùng lưu trong bảng `ai_usage` của D1). Quản trị viên chọn mô hình và người được dùng AI tại `/admin` (xem *Cài đặt AI tại `/admin`* bên dưới).
+Worker còn có `/api/ai/status`, `/api/ai/story`, `/api/ai/grammar`, `/api/ai/shadow`, `/api/ai/shadow-check` cho **AI viết truyện**, **Kiểm tra bằng AI** và **Shadowing** (chỉ người đã đăng nhập; khoá AI nằm trên server, trình duyệt không thấy; số lượt dùng lưu trong bảng `ai_usage` của D1). Quản trị viên chọn mô hình và người được dùng AI tại `/admin` (xem *Cài đặt AI tại `/admin`* bên dưới).
 
 Worker còn có `/api/dict` và `/api/dict/ai` cho nút **Tra từ điển** (chỉ cho người đã đăng nhập; xem *Tra từ điển*).
 
@@ -301,6 +311,7 @@ Muốn chạy thử cả cổng kiểm tra (giống trên Cloudflare): tạo fil
 vocab-app/
 ├── index.html, styles.css, app.js   giao diện và logic chính
 ├── visual.js                        học từ vựng qua hình ảnh & video
+├── shadow.js                        luyện nói nhại (shadowing): bài thường / AI theo cấp độ, chấm điểm giọng đọc
 ├── learn.js                         đặt câu, đọc hiểu, trò chơi, hướng dẫn
 ├── config.js                        cấu hình phía trình duyệt (không chứa Client ID)
 ├── server/worker.js, server/gate.js cổng kiểm tra người dùng (Cloudflare Worker)

@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -1160,7 +1160,8 @@ function pinFeatures() {
     write: { label: 'Luyện viết tay', short: 'Viết tay', icon: 'pen', run: () => startSession('write'), on: () => current === 'write' },
     visual: { label: 'Học qua hình ảnh, video', short: 'Hình ảnh', icon: 'image', run: () => startSession('visual'), on: () => current === 'visual' },
     sentence: { label: 'Đặt câu với từ vựng', short: 'Đặt câu', icon: 'chat', run: () => startSession('sentence'), on: () => current === 'sentence' },
-    reading: { label: 'Ứng dụng đọc hiểu', short: 'Đọc hiểu', icon: 'article', run: () => startSession('reading'), on: () => current === 'reading' }
+    reading: { label: 'Ứng dụng đọc hiểu', short: 'Đọc hiểu', icon: 'article', run: () => startSession('reading'), on: () => current === 'reading' },
+    shadow: { label: 'Luyện nói nhại (Shadowing)', short: 'Shadowing', icon: 'shadow', run: () => startSession('shadow'), on: () => current === 'shadow' }
   };
   if (typeof GAME_DEF === 'object') for (const [k, g] of Object.entries(GAME_DEF))
     F['g-' + k] = { label: g.name, short: g.name.replace(/ từ vựng$/, '').replace('Nghe & chọn nghĩa', 'Nghe chọn'), icon: g.icon, run: () => startGame(k), on: () => current === 'games' && Games.cur === k };
@@ -2068,7 +2069,7 @@ function buildQueue(source, size) {
 const DIR_OPTS = [['en-vi', 'Anh → Việt'], ['vi-en', 'Việt → Anh'], ['mixed', 'Trộn lẫn']];
 const SIZE_OPTS = [5, 10, 20, 30, 50, 0];
 // Thẻ nào dùng mục nào: s = Học từ nào, n = Số lượng từ, d = Chiều hỏi
-const MODE_FIELDS = { flash: 'snd', quiz: 'snd', type: 'snd', listen: 'sn', write: 'sn', visual: 'sn', sentence: 'sn', reading: 's' };
+const MODE_FIELDS = { flash: 'snd', quiz: 'snd', type: 'snd', listen: 'sn', write: 'sn', visual: 'sn', sentence: 'sn', reading: 's', shadow: 's' };
 const modeFields = k => MODE_FIELDS[k] || (k.startsWith('g-') ? 'sn' : '');
 function srcOptions() {
   const words = Store.words, s = Store.settings;
@@ -2239,6 +2240,7 @@ function renderStudy() {
       ${modeCard('sentence', { ic: 'chat', c: 'c6', label: 'Đặt câu với từ vựng', desc: 'Viết tay, gõ phím hoặc nói để đặt câu. Nghe đọc lại và kiểm tra ngữ pháp.' })}
       ${modeCard('reading', { ic: 'article', c: 'c7', label: 'Ứng dụng đọc hiểu', desc: 'Đọc đoạn văn có các từ cần học, nghe đọc mẫu, làm bài điền từ.' })}
       ${modeCard('visual', { ic: 'image', c: 'c8', label: 'Học qua hình ảnh, video', desc: 'Mỗi nghĩa một hình. Đặt câu theo hình, dịch nghĩa, thu âm, kiểm tra ngữ pháp, xem video.' })}
+      ${modeCard('shadow', { ic: 'shadow', c: 'c9', label: 'Luyện nói nhại (Shadowing)', desc: 'Nghe giọng mẫu và nói đuổi theo. Chấm từ đúng, tốc độ, độ trôi chảy. AI soạn bài theo cấp độ và nhận xét giọng đọc.' })}
     </div>
     <h3 class="sec-title">Trò chơi từ vựng</h3>
     <div class="mode-grid">${typeof gameCards === 'function' ? gameCards() : ''}</div>`;
@@ -2259,6 +2261,7 @@ function startSession(mode, ids) {
   if (mode === 'visual') { visStart(ids); return; }
   if (mode === 'sentence') { Sent.poolIds = ids; Sent.id = null; Sent.text = ''; Sent.result = null; Sent.hint = false; go('sentence'); return; }
   if (mode === 'reading') { Read.passage = null; Read.quiz = null; go('reading'); return; }
+  if (mode === 'shadow') { go('shadow'); return; }
   if ((mode === 'quiz') && Store.words.length < 2) { toast('Cần ít nhất 2 từ trong sổ để làm trắc nghiệm.'); return; }
   Object.assign(Study, { active: true, mode, ids, idx: 0, correct: 0, wrong: 0, wrongIds: [], requeued: {}, revealed: false, answered: null, opts: null, dir: null, dirPref: o.dir, hint: false, total: ids.length });
   if (current !== 'study') go('study'); else renderSession();

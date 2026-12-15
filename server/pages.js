@@ -342,7 +342,7 @@ function aiSummary() {
   const us = Object.values(AI.users), n = us.reduce((a, r) => a + r.n30, 0), c = us.reduce((a, r) => a + r.cost30, 0), td = us.reduce((a, r) => a + r.today, 0);
   const allowedN = D.users.filter(u => u.status === 'active' && !D.admins.includes(u.email) && aiEff(u).on).length;
   $('#aiSum').innerHTML = [['Lượt dùng 30 ngày', n], ['Chi phí 30 ngày', money(c)], ['Lượt hôm nay', td], ['Người được dùng AI', allowedN + ' / ' + D.users.filter(u => u.status === 'active' && !D.admins.includes(u.email)).length]].map(([l, v]) => '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>').join('');
-  const KN = { story: 'Viết truyện', grammar: 'Kiểm tra câu', dict: 'Tra từ điển' };
+  const KN = { story: 'Viết truyện', grammar: 'Kiểm tra câu', dict: 'Tra từ điển', shadow: 'Bài Shadowing', shadow_check: 'Nhận xét Shadowing' };
   $('#aiKinds').innerHTML = AI.byKind.length ? AI.byKind.map(k => (KN[k.kind] || k.kind) + ' (' + esc(k.model) + '): ' + k.n + ' lượt, ' + money(k.cost)).join(' · ') + '. Chi phí tính theo số token thực tế, quy đổi 1 US$ ≈ ' + VND.toLocaleString('vi-VN') + ' đ.' : 'Chưa có lượt dùng AI nào.';
 }
 function renderAI() {
