@@ -42,6 +42,7 @@ Khung **Thêm / Sửa từ vựng** chia thành các phần, theo thứ tự hay
 | **Cách dùng** | *Kết hợp từ & cụm từ*, *Họ từ* (mỗi dòng một mục, vd `resilience (n): khả năng phục hồi`), *Ghi chú & mẹo nhớ* | Chi tiết (đọc được phần tiếng Anh), mặt sau thẻ ôn tập, tìm kiếm |
 | **Từ liên quan** | Đồng nghĩa, trái nghĩa và **Liên kết với từ đã lưu** (gõ để chọn từ trong sổ). Ứng dụng gợi ý các từ trong sổ trùng với đồng nghĩa / trái nghĩa / họ từ | Chi tiết: mục *Từ liên quan trong sổ* (bấm để mở từ đó, kèm lý do liên quan và **liên kết ngược** từ các từ nhắc tới từ này); từ chưa có trong sổ có nút *Thêm vào sổ* |
 | Chủ đề | Như trước | Lọc, học theo chủ đề |
+| **Nguồn gốc của từ** (v1.25, tuỳ chọn) | Đoạn văn bản nơi gặp từ (gõ hoặc dán, tối đa 10.000 ký tự; nút *Dán từ bộ nhớ tạm* tự đưa link vào ô link) và **đường link nguồn** (mỗi dòng một link, thiếu `https://` tự thêm) | Chi tiết: nút gập/mở **Nguồn gốc của từ** ngay dưới từ – đoạn văn có tô sáng từ cần học, nút *Nghe đoạn văn*, *Sao chép*, danh sách link mở tab mới. Lưu trong trường `origin`, `originUrl`; Excel có cột *Nguồn gốc (đoạn văn)*, *Link nguồn*; tìm kiếm cũng tìm trong đoạn văn |
 
 **Tra từ điển → Điền tự động** điền tất cả các phần còn trống: nghĩa (mỗi nghĩa một ô), phiên âm, từ loại, cấp độ, kết hợp từ & cụm từ, họ từ, ghi chú, đồng/trái nghĩa, ví dụ. Cấp độ và họ từ do AI cung cấp (từ đã tra bằng AI trước v1.23 chưa có hai mục này).
 
@@ -59,7 +60,7 @@ Cách hoạt động:
 - Chi phí AI khoảng **10–15 đồng mỗi từ mới** với Haiku (khoảng 300 đồng với Sonnet). Mỗi người tra tối đa 60 từ mới bằng AI mỗi ngày (quản trị viên đổi được), không tính vào số lượt AI viết truyện / kiểm tra câu.
 - **Tổng hợp**: nghĩa mà nhiều nguồn cùng nêu (so từng ý, bỏ dấu) được ghép làm một và xếp lên trước, kèm nhãn số nguồn và tên nguồn, vd **2/3 · AI · Wiktionary**; các mục còn lại xếp xen kẽ giữa các nguồn, mỗi mục ghi rõ nguồn. Phiên âm theo đa số; nếu các nguồn ghi khác nhau thì ưu tiên AI (Anh–Mỹ), rồi Wiktionary.
 - **Điền tự động** điền các ô còn trống: phiên âm, từ loại, cấp độ, tối đa 5 nghĩa được nhiều nguồn xác nhận nhất, kết hợp từ & cụm từ, họ từ, ghi chú, đồng/trái nghĩa và 2 câu ví dụ có dịch. Bấm **+ Nghĩa / + Ví dụ / + Kết hợp / + Họ từ / + Ghi chú** để chèn từng mục.
-- Cuối bảng có dòng ghi nguồn và giấy phép (CC BY-SA) theo yêu cầu của Wiktionary, cùng các liên kết **vdict.com, Naver, tudien.net, Cambridge, Oxford…** để tự mở trang và đối chiếu. Ứng dụng **không đọc hay sao chép nội dung** của các trang này.
+- Cuối bảng có dòng ghi nguồn và giấy phép (CC BY-SA) theo yêu cầu của Wiktionary, cùng các liên kết **Cambridge Anh–Việt, Oxford, Google Dịch, YouGlish** để tự mở trang và đối chiếu. Ứng dụng **không đọc hay sao chép nội dung** của các trang này.
 
 > Trình duyệt gọi `/api/dict?q=…` (dữ liệu mở + phần AI đã lưu) và `/api/dict/ai` (nhờ AI soạn) trên server của ứng dụng (`server/dict.js`), chỉ cho người đã đăng nhập. Khi chạy thử bằng `dev-server.py` (không có server), nút Tra từ điển dùng từ điển Anh–Anh dự phòng.
 
@@ -84,6 +85,7 @@ Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau
 - Các thẻ chia 3 nhóm: **Ghi nhớ từ vựng** (Thẻ ghi nhớ, Trắc nghiệm, Gõ từ, Nghe & chép, Luyện viết tay), **Luyện dùng từ trong câu** (Đặt câu với từ vựng, Ứng dụng đọc hiểu, Học qua hình ảnh, video) và **Trò chơi từ vựng**.
 - Khung màu tím ở đầu trang là **cài đặt chung** cho mọi thẻ: *Học từ nào?*, *Số lượng từ muốn học*, *Chiều hỏi*.
 - Dưới ô *Học từ nào?* (số trong ngoặc là số từ của mỗi mục) có nút **Xem danh sách … từ**: xổ ra các từ của mục đang chọn; chạm vào một từ để mở thông tin chi tiết của từ đó (như ở mục Từ vựng).
+- Dưới ô *Học từ nào?* có dòng giải thích ngắn nhóm đang chọn gồm những từ nào, và nút **Các nhóm này là gì, vì sao có?** (v1.25) mở bảng giải thích từng nhóm: *Gồm* những từ nào, *Vì sao* có nhóm này, *Nên dùng* khi nào, kèm gợi ý lộ trình học.
 - Nút **⚙** trên mỗi thẻ mở **cài đặt riêng** cho thẻ đó (chỉ hiện các mục thẻ đó dùng). Thẻ có cài đặt riêng hiện dòng "Riêng: …". Cài đặt lưu trong `vn.settings` (`modeOpts`) trên từng thiết bị.
 
 ## Sổ từ vựng: các nhóm từ

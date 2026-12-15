@@ -42,7 +42,7 @@ async function access(db, email, C) {
 }
 
 /* Tra từ điển: dữ liệu mở (Wiktionary tiếng Việt, Free Dictionary API) + AI bổ sung – xem server/dict.js.
-   (Từ v1.22 không còn đọc hộ vdict.com / Naver / tudien.net; ứng dụng chỉ mở liên kết tới các trang đó để đối chiếu.) */
+   (Từ v1.22 không còn đọc hộ vdict.com / Naver / tudien.net; từ v1.25 cũng bỏ các liên kết tới những trang đó.) */
 
 /**
  * @param {Request} req
