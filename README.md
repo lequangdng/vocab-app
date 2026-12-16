@@ -82,7 +82,7 @@ Sau khi lật thẻ, bạn tự chấm xem mình nhớ từ đến đâu. Ứng 
 Mỗi nút ghi rõ thời điểm ôn lại. Bấm **Bốn mức này khác nhau thế nào?** để xem giải thích. Trên máy tính có thể bấm phím 1–4.
 
 ## Trang Học: nhóm thẻ và cài đặt
-- Các thẻ chia 3 nhóm: **Ghi nhớ từ vựng** (Thẻ ghi nhớ, Trắc nghiệm, Gõ từ, Nghe & chép, Luyện viết tay), **Luyện dùng từ trong câu** (Đặt câu với từ vựng, Ứng dụng đọc hiểu, Học qua hình ảnh, video) và **Trò chơi từ vựng**.
+- Các thẻ chia 4 nhóm: **Ghi nhớ từ vựng** (Thẻ ghi nhớ, Trắc nghiệm, Gõ từ, Nghe & chép, Luyện viết tay), **Luyện dùng từ trong câu** (Đặt câu với từ vựng, Ứng dụng đọc hiểu, Học qua hình ảnh, video), **Luyện âm với từ vựng** (Luyện nói nhại – Shadowing; từ v1.25.1) và **Trò chơi từ vựng**.
 - Khung màu tím ở đầu trang là **cài đặt chung** cho mọi thẻ: *Học từ nào?*, *Số lượng từ muốn học*, *Chiều hỏi*.
 - Dưới ô *Học từ nào?* (số trong ngoặc là số từ của mỗi mục) có nút **Xem danh sách … từ**: xổ ra các từ của mục đang chọn; chạm vào một từ để mở thông tin chi tiết của từ đó (như ở mục Từ vựng).
 - Dưới ô *Học từ nào?* có dòng giải thích ngắn nhóm đang chọn gồm những từ nào, và nút **Các nhóm này là gì, vì sao có?** (v1.25) mở bảng giải thích từng nhóm: *Gồm* những từ nào, *Vì sao* có nhóm này, *Nên dùng* khi nào, kèm gợi ý lộ trình học.
@@ -135,7 +135,7 @@ Sau đó có thể:
   - **Phần 2 – Kiểm tra bằng AI** (phân tích sâu, dùng 1 lượt AI): điểm 0–10 kèm nhận xét, câu đã sửa (bấm **Dùng câu đã sửa**), từng lỗi với loại lỗi (thì, mạo từ, giới từ, hoà hợp chủ–động, kết hợp từ, trật tự từ…) và lời giải thích, đánh giá **cách dùng từ đang học** đúng nghĩa chưa, **phân tích cấu trúc câu**, **độ tự nhiên & văn phong**, 2 **câu hay hơn** kèm dịch nghĩa (bấm để dùng), bản dịch câu của bạn. Ở Học qua hình ảnh, AI kiểm tra theo đúng nghĩa đang luyện.
 - **Lưu làm câu ví dụ** cho từ đó.
 
-## Luyện nói nhại – Shadowing (Học → Luyện dùng từ trong câu, v1.24)
+## Luyện nói nhại – Shadowing (Học → Luyện âm với từ vựng, v1.24)
 Kỹ thuật shadowing: nghe câu mẫu và nói đuổi theo gần như cùng lúc, bắt chước phát âm, trọng âm, nối âm, ngữ điệu, tốc độ.
 - **Hai mức**
   - **Thông thường** (miễn phí): câu ví dụ của các từ trong nhóm “Học từ nào?” (nút ⚙ trên thẻ), hoặc văn bản bạn dán vào (tự tách câu; câu quá dài tách theo dấu phẩy).

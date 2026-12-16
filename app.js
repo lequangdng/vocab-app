@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.25.1';
 const CFG = window.VOCAB_CONFIG || {};
 
 /* ---------------- Tiện ích ---------------- */
@@ -2377,6 +2377,9 @@ function renderStudy() {
       ${modeCard('sentence', { ic: 'chat', c: 'c6', label: 'Đặt câu với từ vựng', desc: 'Viết tay, gõ phím hoặc nói để đặt câu. Nghe đọc lại và kiểm tra ngữ pháp.' })}
       ${modeCard('reading', { ic: 'article', c: 'c7', label: 'Ứng dụng đọc hiểu', desc: 'Đọc đoạn văn có các từ cần học, nghe đọc mẫu, làm bài điền từ.' })}
       ${modeCard('visual', { ic: 'image', c: 'c8', label: 'Học qua hình ảnh, video', desc: 'Mỗi nghĩa một hình. Đặt câu theo hình, dịch nghĩa, thu âm, kiểm tra ngữ pháp, xem video.' })}
+    </div>
+    <h3 class="sec-title">Luyện âm với từ vựng</h3>
+    <div class="mode-grid">
       ${modeCard('shadow', { ic: 'shadow', c: 'c9', label: 'Luyện nói nhại (Shadowing)', desc: 'Nghe giọng mẫu và nói đuổi theo. Chấm từ đúng, tốc độ, độ trôi chảy. AI soạn bài theo cấp độ và nhận xét giọng đọc.' })}
     </div>
     <h3 class="sec-title">Trò chơi từ vựng</h3>
